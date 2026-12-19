@@ -1,0 +1,80 @@
+# Builds the app and runs the unit tests on a hosted macOS runner.
+# Manual only: start it from the repository's Actions tab ("Run workflow").
+# macOS minutes count 10x against a private repository's free allowance.
+name: iOS check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Pick an iPhone simulator (iOS 17 or later)
+        id: simulator
+        run: |
+          # Newest available iOS runtime that is 17.0 or later, then the first iPhone on it.
+          json=$(xcrun simctl list devices available --json)
+          runtime=$(echo "$json" | jq -r '
+            .devices | keys[]
+            | select(test("SimRuntime\\.iOS-"))
+            | select((capture("iOS-(?<major>[0-9]+)").major | tonumber) >= 17)' \
+            | sort -V | tail -n 1)
+          if [ -z "$runtime" ]; then
+            echo "No iOS 17+ simulator runtime is installed on this runner." >&2
+            exit 1
+          fi
+          udid=$(echo "$json" | jq -r --arg rt "$runtime" '
+            .devices[$rt][] | select(.name | startswith("iPhone")) | .udid' | head -n 1)
+          if [ -z "$udid" ]; then
+            echo "No iPhone simulator found for $runtime." >&2
+            exit 1
+          fi
+          name=$(echo "$json" | jq -r --arg rt "$runtime" --arg id "$udid" '
+            .devices[$rt][] | select(.udid == $id) | .name')
+          echo "Using $name on $runtime ($udid)"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          echo "### Simulator: $name, ${runtime##*.}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### $(xcodebuild -version | head -n 1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and run unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project NutritionApp.xcodeproj \
+            -scheme NutritionApp \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults
+          path: TestResults.xcresult
+          if-no-files-found: ignore
+          retention-days: 14

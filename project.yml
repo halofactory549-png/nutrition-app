@@ -1,0 +1,47 @@
+# XcodeGen spec. On a Mac: `brew install xcodegen`, then `xcodegen generate`
+# in this folder to create NutritionApp.xcodeproj.
+name: NutritionApp
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  NutritionApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: NutritionApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.nutritionapp
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Nutrition
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        DEVELOPMENT_ASSET_PATHS: "\"NutritionApp/Preview Content\""
+        ENABLE_PREVIEWS: YES
+        CODE_SIGN_STYLE: Automatic
+    scheme:
+      testTargets:
+        - NutritionAppTests
+  NutritionAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: NutritionAppTests
+    dependencies:
+      - target: NutritionApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.nutritionapp.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
