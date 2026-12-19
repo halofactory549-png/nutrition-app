@@ -3,6 +3,8 @@ import SwiftUI
 /// "Added 24 fl oz" with Undo, shown briefly after logging a drink.
 struct DrinkToast: View {
     let entry: WaterEntry
+    /// Set when the drink went to another day, such as "Dec 17".
+    var day: String? = nil
     let onUndo: () -> Void
 
     var body: some View {
@@ -13,7 +15,7 @@ struct DrinkToast: View {
             Text(text)
                 .font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("Added \(Format.spokenVolume(entry.volume))")
+                .accessibilityLabel("Added \(Format.spokenVolume(entry.volume))\(day.map { " to \($0)" } ?? "")")
             Spacer(minLength: 8)
             Button("Undo", action: onUndo)
                 .font(.subheadline.weight(.semibold))
@@ -30,9 +32,10 @@ struct DrinkToast: View {
     private var text: String {
         let amount = "Added \(Format.volume(entry.volume)) fl oz"
         let name = entry.name.trimmingCharacters(in: .whitespaces)
-        if name.isEmpty || name.caseInsensitiveCompare("Custom") == .orderedSame { return amount }
+        let suffix = day.map { " to \($0)" } ?? ""
+        if name.isEmpty || name.caseInsensitiveCompare("Custom") == .orderedSame { return amount + suffix }
         let lower = name.lowercased()
-        return "\(amount) \(["cup", "bottle", "drink"].contains(lower) ? lower : name)"
+        return "\(amount) \(["cup", "bottle", "drink"].contains(lower) ? lower : name)\(suffix)"
     }
 }
 
@@ -41,6 +44,10 @@ struct CustomDrinkView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var volume: Double?
     @State private var name = ""
+    /// Set when adding to another day, such as "Thursday, December 17".
+    var day: String? = nil
+    /// Short form for the button, such as "Dec 17".
+    var shortDay: String? = nil
     let onAdd: (Double, String) -> Void
 
     var body: some View {
@@ -59,6 +66,13 @@ struct CustomDrinkView: View {
                         }
                     }
                     TextField("Name (optional)", text: $name)
+                } header: {
+                    if let day {
+                        Text("Adding to \(day)")
+                            .font(.headline)
+                            .foregroundStyle(Color.accentColor)
+                            .textCase(nil)
+                    }
                 } footer: {
                     Text("For part of a bottle, enter what you actually drank, such as 12 fl oz.")
                 }
@@ -71,7 +85,7 @@ struct CustomDrinkView: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") { add() }
+                    Button(shortDay.map { "Add to \($0)" } ?? "Add") { add() }
                         .disabled(!isValid)
                 }
             }

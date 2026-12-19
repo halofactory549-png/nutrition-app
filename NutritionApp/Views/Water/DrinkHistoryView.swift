@@ -39,10 +39,24 @@ struct DrinkHistoryView: View {
                 .listStyle(.insetGrouped)
             }
         }
-        .navigationTitle("Drinks")
+        .navigationTitle(state.isViewingToday ? "Drinks" : "Drinks, \(state.selectedDate.formatted(.dateTime.month(.abbreviated).day()))")
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .top) {
+            if !state.isViewingToday {
+                Label(state.selectedDate.formatted(.dateTime.weekday(.wide).month(.wide).day().year()), systemImage: "calendar")
+                    .font(.headline)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .background(.bar)
+            }
+        }
         .sheet(item: $editing) { entry in
-            DrinkEntryEditor(entry: entry) { updated in
+            DrinkEntryEditor(
+                entry: entry,
+                day: state.isViewingToday ? nil : state.selectedDate.formatted(.dateTime.month(.abbreviated).day())
+            ) { updated in
                 do {
                     try state.updateWater(updated)
                     editing = nil
@@ -110,12 +124,15 @@ private struct DrinkEntryEditor: View {
     @State private var entry: WaterEntry
     @State private var volume: Double?
     @State private var confirmingDelete = false
+    /// Set when the drink belongs to another day, such as "Dec 17".
+    let day: String?
     let onSave: (WaterEntry) -> Void
     let onDelete: () -> Void
 
-    init(entry: WaterEntry, onSave: @escaping (WaterEntry) -> Void, onDelete: @escaping () -> Void) {
+    init(entry: WaterEntry, day: String?, onSave: @escaping (WaterEntry) -> Void, onDelete: @escaping () -> Void) {
         _entry = State(initialValue: entry)
         _volume = State(initialValue: entry.volume)
+        self.day = day
         self.onSave = onSave
         self.onDelete = onDelete
     }
@@ -151,7 +168,7 @@ private struct DrinkEntryEditor: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    Button(day.map { "Save to \($0)" } ?? "Save") { save() }
                         .disabled(!isValid)
                 }
             }

@@ -98,9 +98,7 @@ struct MonthCalendarView: View {
     }
 
     private func shiftMonth(by value: Int) {
-        if let month = state.calendar.date(byAdding: .month, value: value, to: displayedMonth) {
-            displayedMonth = month
-        }
+        displayedMonth = state.month(byAdding: value, to: displayedMonth)
     }
 }
 

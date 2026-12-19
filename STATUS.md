@@ -1,122 +1,95 @@
 # Status
 
-## Current step: Step 5 (hydration and reminders). Approved, waiting for a green CI run
+## Current step: Step 6 (calendar and history). Written, waiting for review
 
-**Step 4 is done and verified.** Run `50447726976` on commit `beeda5e` (19 Dec 2026) succeeded: "Executed 52 tests, with 0 failures", and the Release build check reported "no demo recognizer or sample data in the binary". The reviewer approved moving on to Step 5.
+**Step 5 is done and verified.** Run `50516582295` on commit `ccc9fd1` (19 Dec 2026) was a success: "Executed 68 tests, with 0 failures", and the Release check passed. I started this run myself, now that the GitHub CLI is signed in as `halofactory549-png`.
 
-The reviewer approved Step 5 on 19 Dec 2026, and it's committed and pushed as "Step 5: hydration logging and local reminders". This is its first CI run: the reviewer runs the iOS check and expects **68 tests passing**, plus the Release check.
+The Step 6 code and tests are written but **not yet compiled, committed or pushed**. The next iOS check is their first compile.
 
-Do not start Step 6 until the reviewer confirms that run is green.
+Do not start Step 7 until the reviewer approves Step 6.
 
-### Reviewer decision (Step 5)
+## Step 6: what was built
 
-**Keep the 60-reminder cap.** iOS allows at most 64 pending local notifications per app, so planning at most 60 is the usual approach. Active users stay topped up because the schedule is rebuilt:
-- when the app opens (`RootView.onAppear`);
-- **every time it returns to the foreground** (`scenePhase` becomes `.active`, in `NutritionApp.swift`);
-- after any change to settings or drinks.
+Most of the plumbing already existed: the week strip and month calendar mark days through `AppState.hasEntries`, which reads the saved meals and drinks. This step makes other days safe to edit and the date unmistakable.
 
-So reminders only run out if the app isn't opened for about 2 days at a 30-minute interval, or about 7 days at 90 minutes.
+### Viewing another day
+- **A banner on Today** whenever another date is selected. It shows the full date (for example "Thursday, December 17, 2026") and says "You're viewing an earlier day. Meals and drinks you add go to this date." It has a **Today** button.
+  - This is in addition to the existing toolbar **Today** button, the weekday title and the date subtitle.
+- **The water card** says "Drinks you add go to Thu, Dec 17". The VoiceOver labels on the buttons add "to Thursday, December 17".
+- The **Undo bar** reads "Added 8 fl oz cup to Thu, Dec 17".
+- **Custom amount** shows "Adding to Thursday, December 17" and its button reads **Add to Dec 17**.
+- **Drink history** for another day is titled "Drinks, Dec 17" with the full date pinned at the top, and the edit sheet's button reads **Save to Dec 17**.
+- **Meals**, already in place from Step 3:
+  - Log meal says "Log a meal for Thursday, December 17".
+  - The review screen shows the date and "This meal will be saved to this earlier day".
+  - Save reads "Save to Dec 17".
+  - Editing a saved meal keeps it on its own day.
+- **Separate days**: changes on another date touch only that date. Reminders always use **today's** total, read from the clock, so water logged on yesterday can't stop today's reminders.
 
-## Step 5: what was built
+### Midnight
+- `AppState.today` now moves forward through `handleDayChange(now:)`.
+  - If you were looking at Today, you move to the new day.
+  - If you were looking at another date, it stays selected.
+  - Saved history isn't touched.
+  - Reminders are re-planned for the new day.
+- It runs **at midnight while the app is open** (the system's day-changed notification) and **every time the app returns to the foreground**.
+- An injectable `clock` in `AppState` lets tests control "now".
 
-### Drinks are saved now
-- A new SwiftData model, `SavedWaterEntry`, holds each drink's ID, time, day, volume (US fl oz) and name. `WaterStore` saves, edits and deletes drinks, in the same pattern as `MealStore`.
-- **One shared container.** `LogStorage.container(inMemory:)` holds meals, foods and drinks, and both stores use it. Adding the new model to the existing store is a lightweight SwiftData migration, so saved meals stay.
-- Each drink copies its shortcut's size and name when logged, so changing a shortcut later never changes past drinks (the Step 2 check still holds).
-- If storage can't open, drinks fall back to memory too. The warning now reads "Meals and drinks can't be saved right now".
+### Calendar
+- Month arrows use the new `AppState.month(byAdding:to:)` and `startOfMonth`, which work across year boundaries (December 2026 → January 2027 and back).
+- The calendar's **Today** button and the Today banner both return to the current day from any month or year.
 
-### Logging water on Today
-- **One tap on a cup or bottle** adds that volume to the selected day straight away. An earlier day gets the drink at noon.
-- **Immediate feedback**: a success haptic, a VoiceOver announcement ("Added 24 fluid ounces. Total 32 fluid ounces."), and an **"Added 24 fl oz bottle · Undo"** bar at the bottom.
-  - The bar hides after 5 seconds, or 12 with VoiceOver on.
-  - **Undo** deletes exactly the drink just added.
-- **Custom** now opens a small sheet: an amount in fl oz and an optional name. Add is disabled until the amount is above 0. The hint suggests it for part of a bottle, such as 12 fl oz.
-- The Custom placeholder and the `PendingFeature` placeholder type are gone.
-
-### Drink history
-- Tap a drink to edit its amount, name or time; the time stays on that drink's day. The editor has **Delete drink** with a confirmation, and you can also swipe left to delete.
-- Amounts must be above 0.
-
-### Water reminders (`NutritionApp/Reminders/`)
-- **`ReminderPlanner`** is pure and tested. It plans reminders from the start time to the end time (both included), every interval, from now on, for up to 7 days.
-  - It stays within 60 pending requests, because iOS allows 64.
-  - Once today's water goal is met, it **skips the rest of today** and starts again at tomorrow's start time.
-  - Reminder IDs come from the time (`water-reminder-YYYYMMDD-HHmm`), so planning twice gives the same IDs.
-- **`ReminderCoordinator`** keeps the scheduled reminders in line with the settings.
-  - Every sync first **removes all of this app's pending water reminders**, then adds the new plan. Syncs run one at a time, so changing the schedule never leaves old or duplicate reminders.
-  - It **asks for notification permission only when reminders are on** and the app hasn't asked yet. Opening the app with reminders off never asks.
-- **When it syncs**: after any change to preferences, after any drink is added, edited, deleted or undone (which is how reaching the goal stops today's reminders), and whenever the app comes to the foreground (which tops up the days ahead).
-- **Notification text is generic**, "Time for some water / A quick drink keeps your day on track.", with no amounts or goals, because it can show on the lock screen.
-- **Notifications denied**: Settings shows "Notifications are turned off for this app, so no reminders will be sent. Water logging still works." with **Open Settings**. Logging water is unaffected.
-- **Wording**: the Settings and setup footers now describe how reminders actually behave. Setup says permission is asked when you finish setup with reminders on.
-- **No reminders when water isn't tracked.**
-
-## Files changed in Step 5
+## Files changed in Step 6
 
 - **New**
-  - `NutritionApp/Storage/LogStorage.swift`
-  - `NutritionApp/Storage/WaterStore.swift` (`SavedWaterEntry` and `WaterStore`)
-  - `NutritionApp/Reminders/ReminderPlanner.swift`
-  - `NutritionApp/Reminders/ReminderScheduler.swift` (`NotificationCenterClient`, `SystemNotificationCenter`, `ReminderInput`, `ReminderCoordinator`)
-  - `NutritionApp/Views/Water/DrinkToast.swift` (the Undo bar and `CustomDrinkView`)
-  - `NutritionAppTests/WaterTests.swift`
+  - `NutritionApp/Views/Today/OtherDayBanner.swift`
+  - `NutritionAppTests/HistoryTests.swift`
 - **Changed**
-  - `NutritionApp/State/AppState.swift`: `waterStore`, `reminders`; `addWater` and `addCustomWater` (throwing, returning the entry for Undo), `water(id:)`, `updateWater`, `deleteWater`, `refreshReminders`; preference changes resync reminders.
-  - `NutritionApp/App/NutritionApp.swift`: opens one shared container, passes the water store and reminders, refreshes reminders on appear and on returning to the foreground.
-  - `NutritionApp/Storage/MealStore.swift`: uses `LogStorage`.
-  - `NutritionApp/Models/LogModels.swift`: `WaterEntry.id` can be set.
-  - `NutritionApp/Views/Today/TodayView.swift`: logging feedback, Undo, the Custom sheet, error alert.
-  - `NutritionApp/Views/Water/DrinkHistoryView.swift`: editing and deleting.
-  - `NutritionApp/Views/Settings/SettingsView.swift`: the notifications-off note, new reminder footer.
-  - `NutritionApp/Views/Setup/SetupView.swift`: new reminder footer.
-  - `NutritionApp/Views/Shared/StorageWarningView.swift`: wording covers drinks.
-  - `NutritionApp/Views/Shared/Theme.swift`: the `PendingFeature` placeholder is removed.
-  - `NutritionAppTests/PreferencesTests.swift`: two tests use `try` with the now-throwing `addWater`.
+  - `NutritionApp/State/AppState.swift`: `today` can move forward, an injectable `clock`, `handleDayChange(now:)`, `startOfMonth`, `month(byAdding:to:)`, `isSameMonth`; reminders read the current time from `clock`.
+  - `NutritionApp/App/NutritionApp.swift`: midnight and return-to-foreground rollover.
+  - `NutritionApp/Views/Today/TodayView.swift`: the banner, and the date passed to water actions.
+  - `NutritionApp/Views/Today/WaterCardView.swift`: the "Drinks you add go to…" line and VoiceOver labels.
+  - `NutritionApp/Views/Water/DrinkToast.swift`: the day in the Undo bar and the Custom sheet.
+  - `NutritionApp/Views/Water/DrinkHistoryView.swift`: the date in the title and header, and "Save to Dec 17" in the editor.
+  - `NutritionApp/Views/Calendar/MonthCalendarView.swift`: uses the month helper.
   - `STATUS.md`
 
-## Step 5 checks
+## Step 6 checks
 
-### Unit tests written (`WaterTests.swift`, 16 tests, not yet run)
+### Unit tests written (`HistoryTests.swift`, 9 tests, not yet run)
 
 | Spec acceptance check | Tests |
 |---|---|
-| One 8 oz cup and one 24 oz bottle total 32 fl oz | `testCupAndBottleTotalThirtyTwo` (also checks they're saved) |
-| Undoing the bottle leaves 8 fl oz | `testUndoingTheBottleLeavesEight` |
-| A partial bottle can be logged as a custom amount | `testPartialBottleAsCustomAmount` (12.5 fl oz; 0 and negative amounts are refused) |
-| Changing the schedule replaces old reminders without duplicates | `testChangingTheScheduleReplacesOldRemindersWithoutDuplicates` (the same schedule twice, then a new one: only the new plan is left, with no duplicate IDs and no old 8:00 reminders) |
-| Denying notifications leaves water logging fully usable | `testDenyingNotificationsLeavesWaterLoggingUsable` (permission denied, nothing scheduled; adding, undoing and custom amounts still work) |
+| Selecting yesterday updates meals, nutrition and water together | `testSelectingYesterdayUpdatesMealsNutritionAndWaterTogether` |
+| Adding water to yesterday leaves today's total unchanged | `testAddingWaterToYesterdayLeavesTodayUnchanged`. It also checks that the drink is dated yesterday, that editing and deleting it leave today alone, and that **today's reminders are still scheduled** even though yesterday reached the goal. |
+| Crossing midnight starts a fresh day and preserves history | `testCrossingMidnightStartsAFreshDayAndKeepsHistory`, `testMidnightKeepsAnotherSelectedDate` and `testMidnightAcrossYearEnd` |
+| Changing months and returning to Today works across year-end | `testMonthNavigationAcrossYearEndAndBackToToday` (December 2026 → January 2027, whose grid has 31 days starting Friday → back, −12 months to 2025, select 2 Jan 2027, then Today) and `testWeekStripSpansTheYearEnd` |
 
-Also covered:
-- the planner's times, past times skipped, and the request limit with unique IDs;
-- reaching the goal stops today's reminders and resumes tomorrow at the start time;
-- nothing is planned when reminders are off or the hours are invalid;
-- turning reminders off removes them all;
-- permission is asked for only when reminders are on;
-- nothing is scheduled when water isn't tracked;
-- editing and deleting a drink keeps it on its day, and the change is saved;
-- a drink on an earlier day goes to that day.
+Also covered: days with only a meal or only water are marked (`testDaysWithMealsOrWaterAreMarked`), and editing or deleting a past meal changes only that day.
 
-If everything passes, the expected total is **68 tests**: 52 earlier plus 16 new.
+If everything passes, the expected total is **77 tests**: 68 earlier plus 9 new.
 
 ### Not run / can't be verified yet
 
-- [ ] Build, tests (expected 68) and the Release check on GitHub Actions: pushed, waiting for the reviewer to run it.
-- [ ] **On a real iPhone or simulator**:
-  - the notification permission prompt appears only after turning reminders on;
-  - reminders actually arrive at the chosen times and stop after reaching the goal;
-  - the Undo bar, the haptic and the VoiceOver announcement;
-  - larger text and dark mode on the new sheets.
-- [ ] **Reminders while the app is open**: iOS doesn't show a local notification while the app is in the foreground, because no notification delegate is set. Test reminders with the app in the background or the phone locked.
-- [ ] **Rescheduling on a device**: after changing the schedule, the number of pending reminders should match the plan. The unit test uses a fake notification centre, so it doesn't prove this on a real device.
-- [ ] **Upgrading an existing store**: adding `SavedWaterEntry` to an install that already has saved meals should migrate automatically. CI starts from an empty store every time, so it can't check this.
+- [ ] Build, tests and the Release check on GitHub Actions: needs a commit and push. I can start and read the run myself.
+- [ ] By hand:
+  - the banner and the "go to Thu, Dec 17" labels on a simulator;
+  - leaving the app open past midnight, and coming back the next morning;
+  - larger text on the banner.
 
 ## For the reviewer to inspect
 
-1. ~~How far ahead reminders reach~~: decided. Keep the 60 cap, and refresh on foreground (see Reviewer decision).
-2. **Notifications denied**: the reminder switch stays on, and Settings explains that notifications are off. An alternative is to switch reminders off automatically. Which do you prefer?
-3. **Drinks on an earlier day** are logged at noon. Showing that date prominently, including on the save action, is part of Step 6.
-4. **The Undo bar** shows for 5 seconds, or 12 with VoiceOver on.
-5. **The notification wording** is generic on purpose, so nothing personal shows on the lock screen.
+1. **Future dates** can be selected in the week strip and calendar, and you can log on them. The banner then says "a later day". Should future days be read-only, or hidden?
+2. **Midnight while you're looking at another date** keeps that date selected. Only someone on Today moves to the new day.
+3. **The banner's wording and look**: an accent outline and the full date. It appears on Today only; Log meal and the save buttons show the date their own way.
+
+**Still open from Step 5**:
+- When notifications are denied, the reminder switch stays on and Settings explains why. Should it switch reminders off instead?
+- Device checks:
+  - reminders arrive at the chosen times and stop after the goal is reached;
+  - none show while the app is open (no notification delegate is set);
+  - the pending count matches the plan after a schedule change;
+  - an existing store with saved meals upgrades to include drinks.
 
 **Still open from Step 4's review**:
 - In production, Take photo explains that analysis isn't available and offers manual entry, without asking for the camera. Is that the behaviour you want?
@@ -131,16 +104,16 @@ If everything passes, the expected total is **68 tests**: 52 earlier plus 16 new
 
 ## Open issues
 
-- The Step 5 code has never been compiled, so expect a round of fixes on the first CI run.
-- Still open from earlier steps:
-  - no real photo recognizer yet (decided: after Steps 5 and 6);
+- The Step 6 code has never been compiled, so expect a round of fixes on the first CI run.
+- Still open:
+  - no real photo recognizer yet (decided: after Steps 5 and 6, then a real-iPhone test);
   - "Clear local data" is disabled (Step 7);
   - the food values need checking before release;
   - there are no UI tests or screenshots, and no real app icon.
 
 ## Next step
 
-The reviewer runs the iOS check on "Step 5: hydration logging and local reminders". If it fails, I read the errors from the annotations and fix them. Once it's green with 68 tests and the Release check passes, Step 6 (calendar and history) can start when the reviewer asks.
+Commit and push Step 6, then run the iOS check (I can start it and read the result) and fix any failures. Then the reviewer reviews Step 6. Step 7 (privacy and keeping the app free) starts only after approval.
 
 ## History
 
@@ -149,4 +122,5 @@ The reviewer runs the iOS check on "Step 5: hydration logging and local reminder
 - **CI** (verified): a manual `ios-check.yml` on `macos-latest` runs XcodeGen, then builds and tests on the newest iOS 17+ iPhone simulator and uploads results. Errors appear in the run summary and as annotations. The repository is `halofactory549-png/nutrition-app` (public).
 - **Step 3** (approved and verified): Log meal offers Take photo or Enter manually, and both lead to one review screen. There's a bundled 26-food list with values per 100 g and documented servings, and a separate `NutritionCalculator`: unrounded sums, and missing data never counts as zero. Meals are saved with SwiftData, keeping the values they were saved with, and can be edited and deleted. There's a warning when storage fails. Run `50444941398` on `71b8954` executed 26 tests with 0 failures. Decisions: check food values before release; manual foods need all four values; reopened manual foods scale with their amount; listed foods are marked as estimates.
 - **Step 4** (approved and verified): Take photo asks for the camera only after it's tapped. Draft photos are only temporary files, deleted on retake, cancel, manual entry and save, and cleaned up at launch. They never go into SwiftData. A replaceable `FoodRecognitionService` is kept separate from the nutrition calculator. Production uses `UnavailableRecognitionService`, which never returns results, so Take photo offers manual entry; the demo recognizer exists only in `#if DEBUG`. "What's on your plate?" lets the user correct foods, answer questions (with Not sure), and confirm before any calories appear. Unmatched foods are named and block saving, and repeated Save taps can't duplicate a meal. The iOS check also builds Release and scans the binary for demo or sample code. Run `50447726976` on `beeda5e` executed 52 tests with 0 failures and passed the Release check. Decision: the real vision model stays open until after Steps 5 and 6 and a real-iPhone test.
+- **Step 5** (approved and verified): drinks are saved with SwiftData in a container shared with meals. One tap adds a drink, with a haptic, a VoiceOver announcement and an Undo bar. Custom takes any amount above 0, and drink history can be edited and deleted. Local water reminders run between the start and end times; permission is asked only when they're turned on. Every sync replaces all pending water reminders, so there are no duplicates, and the rest of the day is skipped once the goal is met. Reminders are capped at 60 and topped up when the app opens or returns to the foreground. Run `50516582295` on `ccc9fd1` executed 68 tests with 0 failures and passed the Release check. Decision: keep the 60 cap.
 

@@ -25,6 +25,14 @@ struct TodayView: View {
 
                     WeekStripView()
 
+                    if !state.isViewingToday {
+                        OtherDayBanner(
+                            date: state.selectedDate,
+                            isPast: state.selectedDate < state.today,
+                            onToday: { state.selectToday() }
+                        )
+                    }
+
                     if state.mealStorageFailed {
                         StorageWarningView()
                     }
@@ -39,7 +47,9 @@ struct TodayView: View {
                             goal: goals.water,
                             presets: state.preferences.drinkPresets,
                             onAdd: { preset in logDrink { try state.addWater(preset) } },
-                            onCustom: { showingCustomDrink = true }
+                            onCustom: { showingCustomDrink = true },
+                            otherDay: state.isViewingToday ? nil : shortDay,
+                            otherDaySpoken: state.isViewingToday ? nil : longDay
                         )
                     }
 
@@ -51,7 +61,7 @@ struct TodayView: View {
             .background(Theme.screenBackground)
             .safeAreaInset(edge: .bottom) {
                 if let lastDrink {
-                    DrinkToast(entry: lastDrink) { undo(lastDrink) }
+                    DrinkToast(entry: lastDrink, day: state.isViewingToday ? nil : shortDay) { undo(lastDrink) }
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -102,7 +112,10 @@ struct TodayView: View {
                     .environment(state)
             }
             .sheet(isPresented: $showingCustomDrink) {
-                CustomDrinkView { volume, name in
+                CustomDrinkView(
+                    day: state.isViewingToday ? nil : longDay,
+                    shortDay: state.isViewingToday ? nil : state.selectedDate.formatted(.dateTime.month(.abbreviated).day())
+                ) { volume, name in
                     logDrink { try state.addCustomWater(volume: volume, name: name) }
                 }
             }
@@ -111,6 +124,16 @@ struct TodayView: View {
                     .environment(state)
             }
         }
+    }
+
+    /// "Thu, Dec 17" for compact labels.
+    private var shortDay: String {
+        state.selectedDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    /// "Thursday, December 17" for headings and VoiceOver.
+    private var longDay: String {
+        state.selectedDate.formatted(.dateTime.weekday(.wide).month(.wide).day())
     }
 
     private var waterErrorShown: Binding<Bool> {

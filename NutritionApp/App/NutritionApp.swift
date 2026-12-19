@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 @main
@@ -28,10 +29,20 @@ struct RootView: View {
             }
         }
         // Reminders are planned a few days ahead, so top them up whenever the app comes back.
-        // This never asks for permission unless reminders are turned on.
+        // This never asks for permission unless reminders are turned on. Coming back after
+        // midnight also starts a fresh Today; history stays where it was saved.
         .onAppear { state.refreshReminders() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { state.refreshReminders() }
+            if phase == .active {
+                state.handleDayChange()
+                state.refreshReminders()
+            }
+        }
+        // Midnight while the app is open.
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)
+        ) { _ in
+            state.handleDayChange()
         }
     }
 }

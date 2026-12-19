@@ -7,8 +7,11 @@ import Observation
 @Observable
 final class AppState {
     let calendar: Calendar
-    /// The day treated as "today". Injected so previews are deterministic.
-    let today: Date
+    /// The day treated as "today" (start of day). Injected so previews are deterministic, and
+    /// moved forward by `handleDayChange` when the clock passes midnight.
+    private(set) var today: Date
+    /// The current time. Injected so tests can control "now" for reminders and rollover.
+    @ObservationIgnored let clock: () -> Date
     var selectedDate: Date
     /// In-memory day logs, used for meals without a `mealStore` and drinks without a `waterStore`.
     var logs: [Date: DayLog]
@@ -53,8 +56,10 @@ final class AppState {
         reminders: ReminderCoordinator? = nil,
         today: Date = .now,
         selectedDate: Date? = nil,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        clock: @escaping () -> Date = { .now }
     ) {
+        self.clock = clock
         self.store = store
         self.mealStore = mealStore
         self.waterStore = waterStore
@@ -289,8 +294,9 @@ final class AppState {
     /// Brings scheduled reminders in line with the current settings and today's water total,
     /// so they stop for the rest of the day once the goal is met. Requests notification
     /// permission only when reminders are turned on.
-    func refreshReminders(now: Date = .now) {
+    func refreshReminders(now: Date? = nil) {
         guard let reminders else { return }
+        let now = now ?? clock()
         reminders.sync(ReminderInput(
             settings: preferences.reminders,
             tracksWater: preferences.tracked.water,
@@ -301,7 +307,39 @@ final class AppState {
         ))
     }
 
+    // MARK: Day rollover
+
+    /// Call when the day may have changed (at midnight, or when the app returns to the
+    /// foreground). Starts a fresh Today; saved history stays where it is. If the user was
+    /// looking at Today, they move to the new day; if they were looking at another date, it stays.
+    func handleDayChange(now: Date? = nil) {
+        let now = now ?? clock()
+        let newToday = calendar.startOfDay(for: now)
+        guard newToday != today else { return }
+        let wasViewingToday = isViewingToday
+        today = newToday
+        if wasViewingToday {
+            selectedDate = newToday
+        }
+        refreshReminders(now: now)
+    }
+
     // MARK: Calendar helpers
+
+    /// The first day of the month containing `date`.
+    func startOfMonth(_ date: Date) -> Date {
+        calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
+    }
+
+    /// The first day of the month `value` months away. Works across year boundaries.
+    func month(byAdding value: Int, to month: Date) -> Date {
+        let start = startOfMonth(month)
+        return calendar.date(byAdding: .month, value: value, to: start) ?? start
+    }
+
+    func isSameMonth(_ a: Date, _ b: Date) -> Bool {
+        calendar.isDate(a, equalTo: b, toGranularity: .month)
+    }
 
     /// The seven days of the week containing `date`, starting on the locale's first weekday.
     func weekDays(containing date: Date) -> [Date] {

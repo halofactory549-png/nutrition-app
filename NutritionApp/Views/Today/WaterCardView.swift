@@ -7,6 +7,10 @@ struct WaterCardView: View {
     let presets: [DrinkPreset]
     let onAdd: (DrinkPreset) -> Void
     let onCustom: () -> Void
+    /// Set when viewing another day, such as "Thu, Dec 17", so the buttons say where drinks go.
+    var otherDay: String? = nil
+    /// Spoken form, such as "Thursday, December 17".
+    var otherDaySpoken: String? = nil
 
     var body: some View {
         Card {
@@ -39,11 +43,22 @@ struct WaterCardView: View {
                     .accessibilityValue("\(Int((total / goal * 100).rounded())) percent")
             }
 
+            if let otherDay {
+                Label("Drinks you add go to \(otherDay)", systemImage: "calendar")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { buttons }
                 VStack(spacing: 8) { buttons }
             }
         }
+    }
+
+    private var toDay: String {
+        otherDaySpoken.map { " to \($0)" } ?? ""
     }
 
     private var heading: some View {
@@ -71,11 +86,11 @@ struct WaterCardView: View {
                 Text("+ \(Format.volume(preset.volume)) oz \(preset.buttonName)")
             }
             .buttonStyle(SecondaryButtonStyle())
-            .accessibilityLabel("Add \(preset.buttonName), \(Format.spokenVolume(preset.volume))")
+            .accessibilityLabel("Add \(preset.buttonName), \(Format.spokenVolume(preset.volume))\(toDay)")
         }
         Button("Custom", action: onCustom)
             .buttonStyle(SecondaryButtonStyle())
-            .accessibilityLabel("Add a custom amount")
+            .accessibilityLabel("Add a custom amount\(toDay)")
     }
 
     private var amountText: String {
