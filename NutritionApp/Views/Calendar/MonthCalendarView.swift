@@ -34,7 +34,8 @@ struct MonthCalendarView: View {
                                     isSelected: state.isSelected(date),
                                     isToday: state.isToday(date),
                                     hasEntries: state.hasEntries(on: date),
-                                    style: .month
+                                    style: .month,
+                                    isFuture: !state.canSelect(date)
                                 ) {
                                     state.select(date)
                                     dismiss()

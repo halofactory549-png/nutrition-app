@@ -28,6 +28,20 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes
 
+      - name: Privacy check (no network, logging, tracking or payments)
+        run: |
+          # The app keeps everything on the device and is free. Fail if app code adds networking,
+          # diagnostic logging (which could capture food or health details), tracking or payments.
+          pattern='URLSession|import Network|NWConnection|NWPathMonitor|https?://|(^|[^A-Za-z])print\(|debugPrint\(|NSLog\(|os_log\(|import OSLog|import os$|Logger\(|import StoreKit|import AdSupport|AppTrackingTransparency|ASIdentifierManager'
+          hits=$(grep -rnE "$pattern" NutritionApp --include=*.swift || true)
+          if [ -n "$hits" ]; then
+            echo "$hits"
+            echo "::error::App code contains networking, logging, tracking or payment code. Review it against SPEC.md Step 7."
+            exit 1
+          fi
+          echo "::notice::Privacy check passed: no networking, logging, tracking or payment code in the app."
+          echo "### Privacy check: no networking, logging, tracking or payment code" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

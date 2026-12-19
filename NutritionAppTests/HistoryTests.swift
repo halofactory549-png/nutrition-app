@@ -162,6 +162,8 @@ final class HistoryTests: XCTestCase {
         XCTAssertEqual(calendar.component(.month, from: previousYear), 12)
 
         state.select(date(2027, 1, 2))
+        XCTAssertTrue(state.isViewingToday, "A future day in January can't be selected")
+        state.select(date(2025, 12, 24))
         XCTAssertFalse(state.isViewingToday)
         state.selectToday()
         XCTAssertTrue(state.isViewingToday)

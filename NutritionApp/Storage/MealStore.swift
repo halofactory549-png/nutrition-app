@@ -85,6 +85,23 @@ final class MealStore {
         reload()
     }
 
+    /// Deletes every saved meal and food item.
+    func deleteAll() throws {
+        for item in try context.fetch(FetchDescriptor<SavedFoodItem>()) {
+            context.delete(item)
+        }
+        for meal in try context.fetch(FetchDescriptor<SavedMeal>()) {
+            context.delete(meal)
+        }
+        try context.save()
+        reload()
+    }
+
+    /// Number of meal and food records on disk. Used by tests to prove nothing is left behind.
+    func storedRecordCount() throws -> Int {
+        try context.fetchCount(FetchDescriptor<SavedMeal>()) + context.fetchCount(FetchDescriptor<SavedFoodItem>())
+    }
+
     private func fetchRecord(id: UUID) throws -> SavedMeal? {
         let descriptor = FetchDescriptor<SavedMeal>(predicate: #Predicate { $0.id == id })
         return try context.fetch(descriptor).first

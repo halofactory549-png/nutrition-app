@@ -91,6 +91,20 @@ final class WaterStore {
         reload()
     }
 
+    /// Deletes every saved drink.
+    func deleteAll() throws {
+        for record in try context.fetch(FetchDescriptor<SavedWaterEntry>()) {
+            context.delete(record)
+        }
+        try context.save()
+        reload()
+    }
+
+    /// Number of drink records on disk. Used by tests to prove nothing is left behind.
+    func storedRecordCount() throws -> Int {
+        try context.fetchCount(FetchDescriptor<SavedWaterEntry>())
+    }
+
     private func fetchRecord(id: UUID) throws -> SavedWaterEntry? {
         let descriptor = FetchDescriptor<SavedWaterEntry>(predicate: #Predicate { $0.id == id })
         return try context.fetch(descriptor).first

@@ -32,7 +32,8 @@ struct WeekStripView: View {
             isSelected: state.isSelected(date),
             isToday: state.isToday(date),
             hasEntries: state.hasEntries(on: date),
-            style: .weekday
+            style: .weekday,
+            isFuture: !state.canSelect(date)
         ) {
             state.select(date)
         }
@@ -48,6 +49,8 @@ struct DayCell: View {
     let isToday: Bool
     let hasEntries: Bool
     let style: Style
+    /// Future days can't be selected: this is a log of what was eaten and drunk, not a planner.
+    var isFuture: Bool = false
     let action: () -> Void
 
     var body: some View {
@@ -78,8 +81,10 @@ struct DayCell: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
+        .disabled(isFuture)
+        .opacity(isFuture ? 0.35 : 1)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(hasEntries ? "Has entries" : "No entries")
+        .accessibilityValue(isFuture ? "Not available yet" : (hasEntries ? "Has entries" : "No entries"))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppState.self) private var state
     @Environment(\.openURL) private var openURL
+    @State private var confirmingClear = false
+    @State private var clearError: String?
 
     var body: some View {
         @Bindable var state = state
@@ -65,19 +67,52 @@ struct SettingsView: View {
             }
 
             Section {
-                Button("Clear local data", role: .destructive) {}
-                    .disabled(true)
+                Button("Clear all local data", role: .destructive) {
+                    confirmingClear = true
+                }
             } header: {
                 Text("Data")
             } footer: {
-                Text("Clearing all saved data arrives in a later build. You can delete single meals from their detail screen.")
+                Text("Deletes every meal, drink and setting on this iPhone, then starts setup again. To remove one record, delete it from its meal or drink screen instead.")
             }
+
+            Section("Privacy") {
+                Label("Everything you log stays on this iPhone. There's no account, and nothing is sent anywhere.", systemImage: "lock")
+                Label("Meal photos are temporary and are deleted when you save or cancel.", systemImage: "photo")
+                Label("Logging, water and history work offline. The app is free: no subscription, payment or credits.", systemImage: "wifi.slash")
+            }
+            .font(.subheadline)
+        }
+        .alert("Clear all local data?", isPresented: $confirmingClear) {
+            Button("Clear everything", role: .destructive) { clearAll() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes every meal, drink and setting on this iPhone. It can't be undone.")
+        }
+        .alert("Couldn't clear all data", isPresented: clearErrorShown) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(clearError ?? "")
         }
         .keyboardDoneButton()
         .scrollDismissesKeyboard(.interactively)
         .onDisappear { endEditing() }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+extension SettingsView {
+    fileprivate var clearErrorShown: Binding<Bool> {
+        Binding(get: { clearError != nil }, set: { if !$0 { clearError = nil } })
+    }
+
+    fileprivate func clearAll() {
+        do {
+            try state.clearAllData()
+        } catch {
+            clearError = "Some data couldn't be deleted. Please try again."
+        }
     }
 }
 

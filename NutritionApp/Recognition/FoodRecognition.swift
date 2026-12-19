@@ -54,8 +54,10 @@ struct RecognitionResult: Hashable, Sendable {
 }
 
 enum RecognitionError: Error, Hashable {
-    /// No analysis is available, for example no model in this build or no connection.
+    /// No analysis is available, for example no model in this build.
     case unavailable(reason: String)
+    /// A service that needs the internet couldn't reach it.
+    case noConnection
     case timedOut
     case unclearPhoto
     case failed
@@ -64,6 +66,14 @@ enum RecognitionError: Error, Hashable {
 enum RecognitionAvailability: Hashable {
     case available
     case unavailable(reason: String)
+    /// For a service that needs the internet, reported before the camera is used.
+    case needsConnection
+}
+
+enum RecognitionMessages {
+    /// Shown whenever analysis needs a connection. Photo analysis is free, so no message here
+    /// ever mentions a subscription, payment or credits.
+    static let needsConnection = "Photo analysis needs an internet connection. Connect and try again, or enter the meal manually. Logging, water and history all work offline."
 }
 
 /// Replaceable photo recognition. A real implementation (on-device model or a consented cloud

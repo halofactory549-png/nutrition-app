@@ -144,7 +144,14 @@ final class AppState {
 
     func hasEntries(on date: Date) -> Bool { !log(for: date).isEmpty }
 
-    func select(_ date: Date) { selectedDate = calendar.startOfDay(for: date) }
+    /// Only today and earlier days can be selected. Future days stay read-only so nothing is
+    /// logged on them by accident.
+    func canSelect(_ date: Date) -> Bool { calendar.startOfDay(for: date) <= today }
+
+    func select(_ date: Date) {
+        guard canSelect(date) else { return }
+        selectedDate = calendar.startOfDay(for: date)
+    }
 
     func selectToday() { selectedDate = today }
 
@@ -305,6 +312,24 @@ final class AppState {
             now: now,
             calendar: calendar
         ))
+    }
+
+    // MARK: Clearing data
+
+    /// Deletes everything this app has stored on the device: saved meals and drinks, draft
+    /// photos, preferences and setup, and pending water reminders. Afterwards the app opens to
+    /// first-launch setup, as on a fresh install.
+    func clearAllData() throws {
+        try mealStore?.deleteAll()
+        try waterStore?.deleteAll()
+        logs = [:]
+        photoStore.removeAll()
+        // Default preferences have reminders off, so this also removes every pending reminder.
+        preferences = UserPreferences()
+        hasCompletedSetup = false
+        // Remove the saved keys themselves, so nothing is left in UserDefaults.
+        store?.reset()
+        selectedDate = today
     }
 
     // MARK: Day rollover

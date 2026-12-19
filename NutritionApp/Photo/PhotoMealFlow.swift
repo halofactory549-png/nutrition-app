@@ -4,6 +4,7 @@ import Observation
 /// Why analysis didn't produce a food list. Every case leaves a manual path.
 enum PhotoAnalysisFailure: Hashable {
     case unavailable(reason: String)
+    case noConnection
     case timedOut
     case unclear
     case failed
@@ -11,6 +12,7 @@ enum PhotoAnalysisFailure: Hashable {
     var title: String {
         switch self {
         case .unavailable: "Photo analysis isn't available"
+        case .noConnection: "No internet connection"
         case .timedOut: "Analysis took too long"
         case .unclear: "The photo isn't clear enough"
         case .failed: "Analysis didn't work"
@@ -20,6 +22,7 @@ enum PhotoAnalysisFailure: Hashable {
     var message: String {
         switch self {
         case .unavailable(let reason): reason
+        case .noConnection: RecognitionMessages.needsConnection
         case .timedOut: "Try again, retake the photo, or enter the meal manually."
         case .unclear: "Try a brighter photo taken from above, or enter the meal manually."
         case .failed: "Try again, or enter the meal manually."
@@ -29,7 +32,7 @@ enum PhotoAnalysisFailure: Hashable {
     /// Whether analysing the same photo again could help.
     var canRetry: Bool {
         switch self {
-        case .timedOut, .failed: true
+        case .timedOut, .failed, .noConnection: true
         case .unavailable, .unclear: false
         }
     }
@@ -108,9 +111,15 @@ final class PhotoMealFlow {
     func start() async {
         // Runs once; a view reappearing must not restart a flow that's already under way.
         guard state == .checking else { return }
-        if case .unavailable(let reason) = recognizer.availability {
+        switch recognizer.availability {
+        case .unavailable(let reason):
             state = .analysisUnavailable(reason: reason)
             return
+        case .needsConnection:
+            state = .analysisUnavailable(reason: RecognitionMessages.needsConnection)
+            return
+        case .available:
+            break
         }
         guard camera.isCameraAvailable else {
             state = .cameraUnavailable
@@ -173,6 +182,7 @@ final class PhotoMealFlow {
     private static func failure(for error: Error) -> PhotoAnalysisFailure {
         switch error as? RecognitionError {
         case .unavailable(let reason): .unavailable(reason: reason)
+        case .noConnection: .noConnection
         case .timedOut: .timedOut
         case .unclearPhoto: .unclear
         case .failed, nil: .failed
