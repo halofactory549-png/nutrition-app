@@ -15,6 +15,7 @@ enum UnresolvedReason: Hashable {
     case unknownFood
     case needsConversion(unit: String)
     case missingValues([String])
+    case noMatch(name: String)
 
     var message: String {
         switch self {
@@ -28,6 +29,8 @@ enum UnresolvedReason: Hashable {
             "There's no conversion for \"\(unit)\". Enter a weight in g or oz, choose a listed serving, or enter the values manually."
         case .missingValues(let names):
             "Missing \(Self.list(names)). Enter 0 if a value is truly zero."
+        case .noMatch(let name):
+            "No nutrition match found for \"\(name)\". Choose it from the food list or enter its values."
         }
     }
 
@@ -136,6 +139,9 @@ enum NutritionCalculator {
         }
 
         guard let values = item.manual.complete else {
+            if item.lookupFailed {
+                return .unresolved(.noMatch(name: item.displayName))
+            }
             return .unresolved(.missingValues(item.manual.missingNames))
         }
         return .resolved(ResolvedItem(

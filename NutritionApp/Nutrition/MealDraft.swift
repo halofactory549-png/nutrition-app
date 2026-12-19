@@ -73,6 +73,9 @@ struct DraftItem: Identifiable, Hashable {
     var manual = ManualNutrients()
     var isEstimate: Bool
     var preserved: PreservedValues?
+    /// True for a food from photo analysis that matched nothing in the food list. It stays
+    /// unresolved, and is named, until the user picks a food or enters its values.
+    var lookupFailed = false
 
     var isManual: Bool { foodID == nil }
 
@@ -144,6 +147,10 @@ struct MealDraft: Hashable {
     var label: MealLabel?
     var title: String
     var items: [DraftItem]
+    /// Stable ID for a new meal, so saving the same draft twice replaces rather than duplicates.
+    var draftID = UUID()
+    /// Assumptions left in an estimate, such as "oil or sauce not included". Shown during review.
+    var assumptions: [String] = []
 
     var isNew: Bool { mealID == nil }
 
@@ -209,7 +216,7 @@ struct MealDraft: Hashable {
         ) ?? day
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return Meal(
-            id: mealID ?? UUID(),
+            id: mealID ?? draftID,
             time: mealTime,
             label: label,
             title: trimmedTitle.isEmpty ? nil : trimmedTitle,

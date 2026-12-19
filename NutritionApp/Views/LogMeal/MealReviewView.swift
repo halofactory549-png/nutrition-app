@@ -7,6 +7,8 @@ struct MealReviewView: View {
 
     @State private var draft: MealDraft
     private let original: MealDraft
+    /// The meal photo, kept visible while reviewing a photo-based meal. Never saved.
+    private let photo: MealPhoto?
     private let onCancel: () -> Void
     private let onSaved: () -> Void
 
@@ -16,20 +18,36 @@ struct MealReviewView: View {
     @State private var isSaving = false
     @State private var saveError: String?
 
-    init(draft: MealDraft, onCancel: @escaping () -> Void, onSaved: @escaping () -> Void) {
+    init(
+        draft: MealDraft,
+        photo: MealPhoto? = nil,
+        onCancel: @escaping () -> Void,
+        onSaved: @escaping () -> Void
+    ) {
         _draft = State(initialValue: draft)
         original = draft
+        self.photo = photo
         self.onCancel = onCancel
         self.onSaved = onSaved
     }
 
-    private var hasChanges: Bool { draft != original }
+    /// A photo-based meal always asks before discarding, since the confirmed foods would be lost.
+    private var hasChanges: Bool { draft != original || photo != nil }
 
     var body: some View {
         let database = state.foodDatabase
         let totals = draft.totals(database: database)
 
         Form {
+            if let photo {
+                Section {
+                    MealPhotoView(photo: photo, maxHeight: 200)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                } footer: {
+                    Text("Estimated from your photo and your answers. The photo is deleted when you save or cancel.")
+                }
+            }
+
             if state.mealStorageFailed {
                 Section {
                     Label {
@@ -110,6 +128,24 @@ struct MealReviewView: View {
                         Image(systemName: "exclamationmark.circle")
                             .foregroundStyle(.orange)
                     }
+                }
+            }
+
+            if !draft.assumptions.isEmpty {
+                Section {
+                    ForEach(draft.assumptions, id: \.self) { assumption in
+                        Label {
+                            Text(assumption)
+                                .font(.subheadline)
+                        } icon: {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                } header: {
+                    Text("Assumptions in this estimate")
+                } footer: {
+                    Text("A photo can't show exact weights, hidden ingredients, or how much oil was used.")
                 }
             }
 

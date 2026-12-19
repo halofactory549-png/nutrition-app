@@ -1,4 +1,5 @@
-# Builds the app and runs the unit tests on a hosted macOS runner.
+# Builds the app and runs the unit tests on a hosted macOS runner, then builds the Release
+# configuration and checks that no debug-only demo or sample code is in it.
 # Manual only: start it from the repository's Actions tab ("Run workflow").
 # macOS minutes count 10x against a private repository's free allowance.
 name: iOS check
@@ -78,6 +79,37 @@ jobs:
           [ -n "$count" ] && echo "::notice::$count"
           [ -n "$count" ] && echo "### $count" >> "$GITHUB_STEP_SUMMARY"
           exit 0
+
+      - name: Build Release configuration
+        run: |
+          # Release compiles without the DEBUG flag, so any production code that still referred to
+          # the demo recognizer or sample data (both inside #if DEBUG) would fail to build here.
+          set -o pipefail
+          xcodebuild build \
+            -project NutritionApp.xcodeproj \
+            -scheme NutritionApp \
+            -configuration Release \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/release \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a xcodebuild.log
+
+      - name: Check Release build has no demo or sample code
+        run: |
+          app=$(find build/release/Build/Products -maxdepth 2 -name "NutritionApp.app" -path "*Release*" | head -n 1)
+          if [ -z "$app" ]; then
+            echo "::error::Release app bundle not found."
+            exit 1
+          fi
+          binary="$app/NutritionApp"
+          # Type names stay in Swift metadata even in Release, so a leaked type or its canned
+          # strings would show up here.
+          leaks=$(strings -a "$binary" | grep -E "DemoRecognitionService|SampleData|Teriyaki glaze|Oatmeal and berries" | sort -u || true)
+          if [ -n "$leaks" ]; then
+            echo "::error::Release build contains demo or sample code: $(echo "$leaks" | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "::notice::Release build checked: no demo recognizer or sample data in the binary."
+          echo "### Release build: no demo recognizer or sample data" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report compiler and test errors
         if: failure()

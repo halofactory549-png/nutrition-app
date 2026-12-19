@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Log meal: choose Take photo or Enter manually. Both lead to the same review screen.
-/// Take photo is a placeholder until photo analysis is built; it never touches the camera.
+/// The camera is requested only inside Take photo, never when Log meal or Today opens.
 struct LogMealView: View {
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
@@ -12,6 +12,7 @@ struct LogMealView: View {
 
     @State private var mode: Mode = .choose
     @State private var draft: MealDraft?
+    @State private var photoFlow: PhotoMealFlow?
 
     var body: some View {
         NavigationStack {
@@ -19,13 +20,22 @@ struct LogMealView: View {
             case .choose:
                 chooser
             case .photo:
-                photoPlaceholder
+                if let photoFlow {
+                    PhotoMealFlowView(
+                        flow: photoFlow,
+                        onExit: { leavePhotoFlow() },
+                        onDone: { photoFlow.finish(); dismiss() }
+                    )
+                }
             case .review:
                 if let draft {
                     MealReviewView(draft: draft, onCancel: { dismiss() }, onSaved: { dismiss() })
                 }
             }
         }
+        // Swipe-to-close is off during Take photo, so the sheet only closes through buttons that
+        // delete the draft photo. Anything left by a crash is removed at the next launch.
+        .interactiveDismissDisabled(mode == .photo)
     }
 
     private var dayText: String {
@@ -41,10 +51,10 @@ struct LogMealView: View {
 
                 ChoiceButton(
                     title: "Take photo",
-                    detail: "Photograph your plate and check what's found.",
+                    detail: "Photograph your plate, then check the foods and amounts it finds.",
                     systemImage: "camera"
                 ) {
-                    mode = .photo
+                    startPhoto()
                 }
 
                 ChoiceButton(
@@ -67,22 +77,17 @@ struct LogMealView: View {
         }
     }
 
-    private var photoPlaceholder: some View {
-        ContentUnavailableView {
-            Label("Photo analysis isn't ready yet", systemImage: "camera")
-        } description: {
-            Text("This build doesn't use the camera. You can enter the meal manually instead.")
-        } actions: {
-            Button("Enter manually instead") { startManual() }
-                .buttonStyle(PrimaryButtonStyle())
-        }
-        .navigationTitle("Take photo")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Back") { mode = .choose }
-            }
-        }
+    /// Creating the flow requests nothing; camera access is asked for only in `flow.start()`,
+    /// which runs when the Take photo screen appears.
+    private func startPhoto() {
+        photoFlow = state.makePhotoFlow()
+        mode = .photo
+    }
+
+    private func leavePhotoFlow() {
+        photoFlow?.finish()
+        photoFlow = nil
+        mode = .choose
     }
 
     private func startManual() {

@@ -18,6 +18,9 @@ final class AppState {
     /// True when the on-device meal store couldn't be opened, so meals are kept in memory and
     /// will be lost when the app closes. The UI warns about this.
     let mealStorageFailed: Bool
+    /// Photo recognition. Production uses `UnavailableRecognitionService`, which never invents results.
+    let recognizer: any FoodRecognitionService
+    let photoStore: DraftPhotoStore
 
     var preferences: UserPreferences {
         didSet { store?.save(preferences) }
@@ -38,6 +41,8 @@ final class AppState {
         mealStore: MealStore? = nil,
         mealStorageFailed: Bool = false,
         foodDatabase: FoodDatabase = .bundled,
+        recognizer: any FoodRecognitionService = UnavailableRecognitionService(),
+        photoStore: DraftPhotoStore = .standard,
         today: Date = .now,
         selectedDate: Date? = nil,
         calendar: Calendar = .current
@@ -45,6 +50,8 @@ final class AppState {
         self.store = store
         self.mealStore = mealStore
         self.mealStorageFailed = mealStorageFailed
+        self.recognizer = recognizer
+        self.photoStore = photoStore
         self.foodDatabase = foodDatabase
         self.hasCompletedSetup = hasCompletedSetup
         self.calendar = calendar
@@ -65,6 +72,8 @@ final class AppState {
         mealStore: MealStore? = nil,
         mealStorageFailed: Bool = false,
         foodDatabase: FoodDatabase = .bundled,
+        recognizer: any FoodRecognitionService = UnavailableRecognitionService(),
+        photoStore: DraftPhotoStore = .standard,
         today: Date = .now
     ) -> AppState {
         AppState(
@@ -74,6 +83,8 @@ final class AppState {
             mealStore: mealStore,
             mealStorageFailed: mealStorageFailed,
             foodDatabase: foodDatabase,
+            recognizer: recognizer,
+            photoStore: photoStore,
             today: today
         )
     }
@@ -120,6 +131,19 @@ final class AppState {
     /// A blank draft for the selected day. Nothing is saved until `saveMeal` is called.
     func newMealDraft(now: Date = .now) -> MealDraft {
         MealDraft(newOn: selectedDate, now: now, calendar: calendar)
+    }
+
+    /// A Take photo flow for the selected day. Creating it requests nothing.
+    @MainActor
+    func makePhotoFlow(camera: any CameraAccess = SystemCameraAccess()) -> PhotoMealFlow {
+        PhotoMealFlow(
+            recognizer: recognizer,
+            camera: camera,
+            photoStore: photoStore,
+            database: foodDatabase,
+            day: selectedDate,
+            calendar: calendar
+        )
     }
 
     func meal(id: UUID) -> (meal: Meal, day: Date)? {

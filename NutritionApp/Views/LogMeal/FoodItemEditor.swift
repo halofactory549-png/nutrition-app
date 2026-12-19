@@ -140,9 +140,22 @@ struct FoodItemEditor: View {
 
     @ViewBuilder
     private var manualSections: some View {
-        Section("Food") {
+        Section {
             TextField("Name", text: $item.name)
             TextField("Preparation (optional)", text: preparation)
+            NavigationLink {
+                FoodMatchList(initialQuery: item.name) { food in
+                    useListedFood(food)
+                }
+            } label: {
+                Label("Choose from the food list", systemImage: "list.bullet")
+            }
+        } header: {
+            Text("Food")
+        } footer: {
+            if item.lookupFailed {
+                Text("This food from your photo isn't in the food list under that name. Pick the closest food, or enter its values below.")
+            }
         }
 
         Section("Portion") {
@@ -185,6 +198,22 @@ struct FoodItemEditor: View {
         item.foodID = nil
         item.preserved = nil
         scalingBase = item.manual.complete != nil ? item.quantity : nil
+    }
+
+    /// Turns a manual or unmatched food into a listed one, keeping the amount when it converts.
+    private func useListedFood(_ food: Food) {
+        let quantity = item.quantity ?? 1
+        let keepsAmount = NutritionCalculator.grams(quantity: quantity, unit: item.unit, food: food) != nil
+        item.foodID = food.id
+        item.name = food.name
+        item.preparation = food.preparation
+        item.lookupFailed = false
+        item.preserved = nil
+        scalingBase = nil
+        if !keepsAmount {
+            item.unit = food.servings.first?.unit ?? "g"
+            item.quantity = food.servings.isEmpty ? 100 : 1
+        }
     }
 
     private func finish() {

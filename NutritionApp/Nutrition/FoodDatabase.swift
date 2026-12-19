@@ -53,6 +53,17 @@ struct FoodDatabase {
         return foods.first { $0.id == id }
     }
 
+    /// A food whose name matches exactly (ignoring case), preferring one whose preparation also
+    /// matches. Used to match recognized foods; never a fuzzy guess.
+    func exactMatch(name: String, preparation: String?) -> Food? {
+        let candidates = foods.filter { $0.name.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame }
+        if let preparation, !preparation.isEmpty,
+           let both = candidates.first(where: { $0.preparation?.localizedCaseInsensitiveContains(preparation) ?? false }) {
+            return both
+        }
+        return candidates.first
+    }
+
     /// All foods when the query is empty; otherwise foods whose name or preparation contains it.
     func search(_ query: String) -> [Food] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

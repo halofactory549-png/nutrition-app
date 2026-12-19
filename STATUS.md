@@ -1,152 +1,152 @@
 # Status
 
-## Current step: Step 3 (food log and nutrition calculations). Review decisions applied, waiting for a final green CI run
+## Current step: Step 4 (AI photo analysis end to end). Approved, waiting for a green CI run
 
-Steps 1 and 2 are approved, and their build and unit tests passed on GitHub Actions (details below).
+Step 3 is approved and verified: 26 tests, 0 failures (see History).
 
-**Step 3 builds and passes its unit tests on GitHub Actions.** Run `50443851624` on commit `406d538` was a success: "Executed 25 tests, with 0 failures". That covers 8 preference tests, 4 meal-title tests, 8 calculator tests and 5 meal-storage tests. The screens themselves haven't been tried on a simulator or device.
+The reviewer approved Step 4 on 19 Dec 2026, and it's committed and pushed as "Step 4: AI photo analysis flow and tests". It still needs its first CI run: the reviewer runs the iOS check and expects **52 tests passing** and the new Release check passing.
 
-Since that run, the storage-failure warning and one test for it have been added. That brings the expected count to **26 tests**, but the new code hasn't been through CI yet. The reviewer runs the iOS check on the pushed commit before Step 4.
+Do not start Step 5 until that run is green.
 
-Do not start Step 4 until the reviewer confirms that run is green.
+### Reviewer decisions (Step 4)
 
-## Verified on GitHub Actions (Steps 1 and 2)
+1. **Release build check**: added. After the tests, the iOS check now builds the **Release** configuration for a generic iOS Simulator (signing off). It then scans the Release binary for the demo recognizer's and sample data's type names and canned strings, and fails the run if any are found. A clean run posts the notice "Release build checked: no demo recognizer or sample data in the binary." Release compiles without `DEBUG`, so any production code still referring to those debug-only types would also fail to build.
+2. **Real vision model**: left open on purpose. Steps 5 and 6 come first, then a real recognizer is plugged into `FoodRecognitionService` and tested on a real iPhone. Until then, the spec's "real photo of a mixed plate" check stays open, and the photo flow works only with the debug demo (`-DemoRecognition`).
 
-- **Run** `50441521537` on commit `eec20c9`, 19 Dec 2026, was a **success**. Every step passed: XcodeGen, project generation, simulator choice, build, and all unit tests.
-- **Environment**: Xcode 26.6 (`/Applications/Xcode_26.6.app`), iPhone 17 Pro simulator, iOS 26.5. I took these from the first run's log. The run summary page also lists them.
-- **Verified**:
-  - [x] The app builds for an iOS simulator.
-  - [x] Step 2 unit tests in `NutritionAppTests/PreferencesTests.swift` pass. The test step succeeded, but the run didn't report how many tests ran; the next run will. The tests cover: skipping setup gives usable defaults, water can be tracked without a calorie goal, preferences survive a simulated relaunch, Settings edits are saved, changing a bottle size leaves logged drinks unchanged, older saved data decodes with defaults, and Run setup again keeps choices.
-  - [x] Meal title fallback tests pass.
-- **Still not verified** (they need the simulator UI, previews or a device, which CI doesn't cover yet):
-  - Step 1: no camera prompt on open, larger-text wrapping, VoiceOver, and no sample data in a real launch.
-  - Step 2: the setup flow by hand, number fields committing on Next or Done, and preferences after a real relaunch.
-- **Getting here took two fixes**: CI now turns build errors into public annotations, so I can read them without signing in, and a placeholder `AppIcon` set was added (Xcode requires one).
+### The guardrail: no simulated AI in production
 
-## Step 3: what was built
+No vision model or cloud service is connected yet, so production builds use `UnavailableRecognitionService`:
+- It reports "Photo analysis isn't available in this version of the app yet" and **never returns results**.
+- Because it says it's unavailable up front, **Take photo doesn't ask for camera access** in production. It explains this and offers **Enter manually**.
+- The canned `DemoRecognitionService` lives in `Preview Content/` inside `#if DEBUG`. It's used only by SwiftUI previews and by debug simulator runs started with `-DemoRecognition`. Unit tests use their own stubs.
 
-### Log meal
-- **Log meal** on Today opens a choice: **Take photo** or **Enter manually**.
-  - **Take photo** is a placeholder for Step 4. It says photo analysis isn't ready and offers **Enter manually instead**. There is still no camera code, no permission request, and no camera usage key in Info.plist.
-  - **Enter manually** opens the meal review screen.
-- **Meal review screen** (`MealReviewView`), the same screen for new and edited meals:
-  - Shows the day it saves to. On an earlier day it says so, and the button reads "Save to Dec 17".
-  - Time, an optional meal label (suggested from the time of day), and an optional name.
-  - A food list: tap a food to edit it, swipe left to remove it, and **Add food** to add one.
-  - A meal total. It appears only when every food is complete; otherwise it names the foods that still need details.
-  - **Save** is disabled until every food is complete. It saves once, so repeated taps don't create duplicates.
-  - **Cancel** asks before discarding changes. Swipe-to-close is blocked while there are unsaved changes. Nothing is written until Save.
-- **Add food** (`FoodPickerView`) has a searchable list of the bundled foods, plus **Enter a food manually**.
-- **Food editor** (`FoodItemEditor`):
-  - For a listed food: amount, plus a unit picker with g, oz and the food's documented servings, each showing its weight, such as "cup (158 g)". The calories, protein, carbs, fat, weight and source update live.
-  - **Enter values manually instead** converts a listed food into a manual entry and keeps the current values.
-  - For a manual entry: name, optional preparation, amount, unit, and the four values for that portion. An empty field is **missing**, not zero, and the meal can't be saved until it's filled in; type 0 for a real zero. When you reopen a manual food that already has all four values, changing its amount scales them.
-  - A "Portion is an estimate" switch, which is on by default for listed foods.
-- **Meal detail**: a ⋯ menu with **Edit meal**, which reopens the review screen with the saved values, and **Delete meal**, which asks for confirmation.
+So the full photo flow can only be tried in a debug build with `-DemoRecognition`, until a real recognizer is chosen (SPEC.md Step 7).
 
-### Nutrition calculator (`NutritionApp/Nutrition/`)
-- `NutritionCalculator` only derives values from confirmed amounts and food data. It never guesses foods or portions, so photo recognition can be added in Step 4 as a separate service.
-- The calculation is the value per 100 g × weight in grams ÷ 100.
-- **Household measures** use only the food's documented servings, so 1 cup of white rice is 158 g. Plurals ("2 cups") and g, kg, oz and lb work for any food.
-- **No conversion**, such as "slice" for rice: the food is flagged and the editor asks for a weight, a listed serving, or manual values.
-- **Missing information is never zero.** A missing amount, a missing value, an unknown food or a missing conversion each leave the food *unresolved*. The meal then has no total and can't be saved.
-- **Rounding**: totals add unrounded values, and rounding happens only on screen.
+## Step 4: what was built
 
-### Bundled food list
-- `NutritionApp/Resources/FoodDatabase.json` has 26 common foods, including chicken (grilled and breaded), salmon, eggs, rice, pasta, oats, bread, vegetables, fruit, yogurt, milk, cheese, granola, peanut butter, olive oil and butter.
-- Each food has values per 100 g as prepared, plus documented servings.
-- `docs/NUTRITION_DATA.md` documents the format and the calculation.
-- **Caveat**: the values are approximate USDA FoodData Central figures, not yet checked record by record, and there are no FDC IDs yet. That's listed as a pre-release task.
+### Recognition, kept separate from nutrition (`NutritionApp/Recognition/`)
+- `FoodRecognitionService` is the replaceable protocol, with `availability` and `recognize(photoAt:) async throws -> RecognitionResult`.
+- A result holds proposed foods (name, preparation, estimated amount, unit, optional food-list match), focused questions, notes on what the photo can't show, and an "unclear" flag.
+- There are two kinds of question: **oil or sauce** (None, Add amount, Not sure) and **preparation**, such as grilled or breaded (each option maps to a food-list record, plus Not sure).
+- The recognizer never calculates nutrition. After confirmation, `PhotoReview.makeDraft` turns the confirmed foods into an ordinary `MealDraft`, and the existing `NutritionCalculator` works out the values.
+- Matching uses the recognizer's suggested food ID or an **exact** name match, never a fuzzy guess.
+- Analysis is wrapped in a 30-second timeout.
 
-### Saving (SwiftData)
-- `SavedMeal` and `SavedFoodItem` (`NutritionApp/Storage/SavedMeal.swift`) store each meal's ID, time, day, label, optional title and foods.
-- Each food keeps its name, preparation, amount, unit, weight, source, food ID, all four values and the estimate flag.
-- **Values are saved as calculated.** Reopening an old meal shows the saved values until you change that food or its amount. A newer food list never silently changes old meals.
-- `MealStore` handles save, edit and delete, and keeps an in-memory copy by day for the screens. Saving uses the meal's ID, so the same meal is never stored twice.
-- Photos never go through this code. That holds for Step 4 too.
-- Preferences stay in UserDefaults. **Water is still in memory only**, because saving water is Step 5.
-- Previews and `-UseSampleData` don't use SwiftData, so sample meals never reach real saved data.
-- A debug-only `-InMemoryMeals` launch argument uses a throwaway store.
+### The photo flow (`NutritionApp/Photo/PhotoMealFlow.swift` and `Views/Photo/`)
+`PhotoMealFlow` is a testable state machine that drives every screen:
 
-## Files changed in Step 3
+1. **Take photo → permission.** Camera access is requested only in `start()`, which runs when the Take photo screen appears, never when Today or Log meal opens.
+   - Denied: "Camera access is off", with Open Settings and Enter manually.
+   - No camera, such as the simulator: Choose a photo (system photo picker, no permission needed) or Enter manually.
+2. **Camera → preview.** The system camera takes one photo, scaled to 2048 px at most and saved as JPEG. The preview has **Analyze meal** and **Retake**.
+3. **Analyzing**: a spinner, with Enter manually always available.
+4. **Failure screens.** Each keeps the photo visible:
+   - unclear or no foods: Retake or Enter manually;
+   - timed out or failed: Try again, Retake or Enter manually;
+   - unavailable: Retake or Enter manually.
+5. **"What's on your plate?"** (`PhotoConfirmView`):
+   - The photo stays pinned above the list.
+   - Each food shows "About 150 g" with **Edit**; swipe to remove a wrong detection; **+ Add missing food**.
+   - The focused questions follow, then "What the photo can't show".
+   - **No calories or macros appear on this screen.** **Confirm foods and portions** is disabled until every food has a name and an amount.
+   - **Edit** (`ProposedFoodEditor`) can change the name, preparation, amount and unit, and the **nutrition source**: choose from the food list or remove the match.
+6. **Breakdown.** After confirming, the usual meal review screen opens with the photo at the top. It shows nutrition for each food and the total, plus an **Assumptions in this estimate** section (for example "Oil or sauce: not sure, so none is included"). Everything is still editable before **Save**.
+   - An unmatched food is flagged by name ("No nutrition match found for 'Teriyaki glaze'…"). It blocks the total and saving until the user picks a food (a new **Choose from the food list** link in the food editor) or enters its values.
+7. **Saving.** A new draft now has a stable ID, so repeated Save taps replace the same meal rather than adding more, on top of the existing disabled-while-saving guard. Nothing is saved before the user taps Save after confirming.
+
+### Temporary photos (`NutritionApp/Photo/DraftPhotoStore.swift`)
+- Photos are only ever files in `tmp/MealPhotoDrafts/`, with complete file protection. **They never enter SwiftData**: `Meal`, `FoodItem`, `SavedMeal` and `SavedFoodItem` have no image or file field.
+- The previous photo is deleted on **retake** and on capturing again. The photo is deleted on **cancel**, **Enter manually**, **save** and **Back**. Swipe-to-close is turned off during Take photo, so those buttons are the only ways out.
+- **At launch**, `makeForLaunch` deletes the whole draft folder, which cleans up after an interrupted review.
+- Library photos are re-encoded, so their metadata (such as location) isn't kept.
+- Photos are never sent anywhere, and nothing is logged.
+
+### Other changes
+- `project.yml` adds the camera usage text: "Take a photo of your meal so you can check its foods and portions. The photo stays on your iPhone and is deleted after review."
+- The Take photo placeholder from Step 3 is gone.
+
+## Files changed in Step 4
 
 - **New**
-  - `NutritionApp/Nutrition/FoodDatabase.swift`
-  - `NutritionApp/Nutrition/NutritionCalculator.swift`
-  - `NutritionApp/Nutrition/MealDraft.swift` (MealDraft, DraftItem, ManualNutrients, PreservedValues)
-  - `NutritionApp/Storage/SavedMeal.swift`
-  - `NutritionApp/Storage/MealStore.swift`
-  - `NutritionApp/Resources/FoodDatabase.json`
-  - `NutritionApp/Views/LogMeal/LogMealView.swift`
-  - `NutritionApp/Views/LogMeal/MealReviewView.swift` (also holds `NutrientRows`)
-  - `NutritionApp/Views/LogMeal/FoodItemEditor.swift`
-  - `NutritionApp/Views/LogMeal/FoodPickerView.swift`
-  - `NutritionAppTests/MealLogTests.swift`
-  - `docs/NUTRITION_DATA.md`
+  - `NutritionApp/Recognition/FoodRecognition.swift`: protocol, result types, `UnavailableRecognitionService`, timeout helper.
+  - `NutritionApp/Recognition/PhotoReview.swift`: the confirm step and the confirmed-foods → draft conversion.
+  - `NutritionApp/Photo/DraftPhotoStore.swift`
+  - `NutritionApp/Photo/CameraAccess.swift`
+  - `NutritionApp/Photo/PhotoMealFlow.swift`
+  - `NutritionApp/Views/Photo/PhotoMealFlowView.swift`
+  - `NutritionApp/Views/Photo/PhotoConfirmView.swift`
+  - `NutritionApp/Views/Photo/ProposedFoodEditor.swift`: also holds `FoodMatchList`.
+  - `NutritionApp/Views/Photo/CameraPicker.swift`: also holds `PhotoEncoding` and `MealPhotoView`.
+  - `NutritionApp/Preview Content/DemoRecognitionService.swift` (`#if DEBUG`)
+  - `NutritionAppTests/PhotoFlowTests.swift`
 - **Changed**
-  - `NutritionApp/Models/LogModels.swift`: Nutrients is Codable and can be multiplied; FoodItem gains `sourceID`; FoodItem and Meal IDs can be set; adds the meal label suggestion.
-  - `NutritionApp/State/AppState.swift`: meal store, food list, `newMealDraft`, `meal(id:)`, `saveMeal`, `deleteMeal`; `log(for:)` reads saved meals.
-  - `NutritionApp/App/NutritionApp.swift`: opens the SwiftData store; adds `-InMemoryMeals`.
-  - `NutritionApp/Views/Today/TodayView.swift`: Log meal opens the new sheet; meal links use IDs.
-  - `NutritionApp/Views/Today/MealsSectionView.swift`: meal links use IDs.
-  - `NutritionApp/Views/Meal/MealDetailView.swift`: looks the meal up by ID; adds Edit and Delete; new estimate wording.
-  - `NutritionApp/Views/Shared/Theme.swift`: meal routes use IDs; the Log meal placeholder is removed.
-  - `NutritionApp/Views/Settings/SettingsView.swift`: Data footer text.
-  - `NutritionApp/Preview Content/SampleData.swift`: sample days are built once, so meal IDs stay stable in previews.
-    - `.github/workflows/ios-check.yml`: a new step posts the "Executed N tests" line as a notice and in the summary, so a green run shows how many tests ran.
+  - `NutritionApp/Nutrition/MealDraft.swift`: `draftID`, `assumptions`, `DraftItem.lookupFailed`.
+  - `NutritionApp/Nutrition/NutritionCalculator.swift`: the `.noMatch(name:)` reason.
+  - `NutritionApp/Nutrition/FoodDatabase.swift`: `exactMatch(name:preparation:)`.
+  - `NutritionApp/State/AppState.swift`: `recognizer`, `photoStore`, `makePhotoFlow()`.
+  - `NutritionApp/App/NutritionApp.swift`: draft cleanup at launch, `-DemoRecognition`.
+  - `NutritionApp/Views/LogMeal/LogMealView.swift`: the real Take photo flow, plus photo cleanup on close.
+  - `NutritionApp/Views/LogMeal/MealReviewView.swift`: optional photo, the assumptions section.
+  - `NutritionApp/Views/LogMeal/FoodItemEditor.swift`: Choose from the food list for manual and unmatched foods.
+  - `project.yml`: camera usage description.
+  - `.github/workflows/ios-check.yml`: a Release build step, plus the no-demo/no-sample binary check.
   - `STATUS.md`
 
-## Step 3 checks
+## Step 4 checks
 
-### Unit tests (in `MealLogTests.swift`, all passed in run 50443851624)
+### Unit tests written (`PhotoFlowTests.swift`, 26 tests, not yet run)
 
-- [x] **Acceptance: a 150 g serving at 200 cal per 100 g contributes 300 cal**, both directly and through a food item. Also 1 cup (150 g) gives 300, "2 cups" gives 600, and oz converts correctly.
-- [x] **Acceptance: editing a portion updates all four values**: 100 g gives 200/10/30/5, and 250 g gives 500/25/75/12.5.
-- [x] **Acceptance: saving, editing and deleting a meal updates the correct day**:
-  - saving to yesterday changes yesterday only;
-  - editing to 50 g replaces the meal (still one meal, 100 cal);
-  - a simulated relaunch keeps it;
-  - deleting empties yesterday;
-  - today stays at 0 throughout.
-- [x] **Acceptance: cancelling a draft leaves daily totals unchanged**, for both an abandoned new meal and a cancelled edit, including after a simulated relaunch.
-- [x] Missing data is never zero: a missing value, an unknown food or a missing amount leaves no total, the meal can't be saved, and the food is named.
-- [x] A missing conversion asks for a weight instead of guessing; an explicit 0 counts as a value.
-- [x] Unrounded sums: 100.4 + 100.4 shows as 201, where rounding each food first would give 200.
-- [x] Saving the same meal twice keeps one meal.
-- [x] Saved values stay the same with a newer food list, and only change when the amount is edited.
-- [x] The bundled food list loads, IDs are unique, values aren't negative, and servings are positive.
-- [x] Meals are kept in memory when no store is given (the preview path).
+| Spec acceptance check | Tests |
+|---|---|
+| A photo of a mixed plate produces an editable food list | `testUserConfirmsFoodsBeforeSeeingTheBreakdown` and `testRemovingADetectionAndAddingAMissingFood`. Both use a stub result, not a real photo; see below. |
+| The user confirms foods before seeing the breakdown | `testUserConfirmsFoodsBeforeSeeingTheBreakdown` and `testConfirmIsRefusedWhenAFoodHasNoAmount` |
+| Correcting a mistaken food changes the nutrition source | `testCorrectingAFoodChangesTheNutritionSource` (roasted → breaded gives a new source and 390 cal), `testPreparationAnswerSwitchesTheFoodRecord`, and `testCorrectingAFoodRetiresItsPreparationQuestion` (an earlier "Grilled" answer can't undo a correction to salmon) |
+| An unclear photo offers a retake or manual entry | `testUnclearPhotoOffersRetakeOrManual` and `testEmptyResultIsTreatedAsUnclear` |
+| Denied camera, timeout and unavailable analysis each leave a manual path | `testDeniedCameraLeavesManualPath`, `testTimeoutOffersRetryAndManual`, `testUnavailableAnalysisNeverRequestsCameraAndOffersManual` and `testUnavailableDuringAnalysisOffersManual` |
+| A failed lookup identifies the unresolved food | `testFailedLookupIdentifiesTheUnresolvedFood` |
+| Repeated taps on Save create only one meal | `testRepeatedSaveCreatesOneMeal` |
+| No meal is saved without explicit confirmation | `testNothingIsSavedByTheFlowItself` |
+| Temporary photos never enter SwiftData; retake, save and cancel remove them | Removal: `testRetakeDiscardsThePreviousPhoto`, `testCapturingAgainWithoutRetakeStillKeepsOnePhoto`, `testCancelDeletesThePhoto`, `testManualFallbackDeletesThePhoto`, `testSavingDeletesThePhotoAndNeverStoresIt` and `testLaunchCleanupRemovesAbandonedDraftPhotos`. The SwiftData side holds **by construction**: `SavedMeal` and `SavedFoodItem` have no image or file field. The test inspects the `Meal` and `FoodItem` values read back from the store, not the SwiftData classes themselves. |
+| Opening Today never asks for permission (Step 1) | `testCameraIsRequestedOnlyAfterTakePhoto` and `testOpeningTodayNeverTouchesTheCamera` |
+| No simulated AI results in production (Step 7 rule) | `testProductionRecognizerNeverReturnsResults`; release-build exclusion of the demo relies on `#if DEBUG`, which the tests can't check |
 
-### Not run
+Also covered: the oil question (`testOilQuestionAnswers`) and the no-camera library path (`testNoCameraOffersLibraryChoice`).
 
-- [ ] By hand on a simulator or device: the Log meal flow, adding and editing foods, the unit picker, the manual fields, Save to an earlier day, Cancel and discard, Edit and Delete from detail, saved meals after a real relaunch, larger text, VoiceOver and dark mode on the new screens.
+If everything passes, the expected total is **52 tests**: 26 earlier plus 26 new.
 
-## Review decisions (Step 3, approved by the reviewer)
+### Not run / can't be verified yet
 
-1. **Food values**: keep the approximate list for now, and check every record against FoodData Central, with FDC IDs, **before release**.
-2. **Manual foods** keep requiring all four values; 0 is allowed.
-3. **Scaling**: reopening a complete manual food and changing its amount scales its values. New entries are never rescaled.
-4. **Estimate flag**: on by default for listed foods, off for manual ones.
-5. **Take photo** stays a placeholder until Step 4.
-6. **Storage failure now shows a warning.** If the on-device meal store can't open, Today shows a warning card: "Meals can't be saved right now… Meals you log will be lost when the app closes." The review screen also says the meal will only be kept until the app closes.
-   - Files: `NutritionApp/Views/Shared/StorageWarningView.swift` (new), plus `AppState.mealStorageFailed`, `NutritionApp.swift`, `TodayView.swift` and `MealReviewView.swift`.
-   - Test: `testStorageFailureFlagIsCarriedToTheState`.
-   - Not verified: how the warning looks on a device. A real storage failure can't easily be forced, so check it in the "Today with warning" preview.
+- [ ] Build, tests (expected 52) and the Release check on GitHub Actions: pushed, waiting for the reviewer to run it.
+- [ ] **A real photo of a mixed plate** (the spec's first Step 4 check) **can't pass yet**, because there's no real recognizer. It stays open until a model is chosen; this is a reviewer decision.
+- [ ] **The first thing to try by hand**, in a debug simulator run with `-DemoRecognition`: tap Take photo, then Choose a photo, and check it lands on the preview with Analyze meal and Retake, rather than going back to the Log meal choice. After that: choose a library photo, Analyze, edit, remove and add foods, answer the questions, confirm, check the breakdown and assumptions, save, then check the draft folder is empty.
+- [ ] On a real iPhone: the camera permission prompt, denying it, the camera itself, retake, and memory use with full-size photos.
+- [ ] **Release build**: the check is now in CI (see Reviewer decisions) but has never run.
+- [ ] VoiceOver, larger text and dark mode on the new screens.
 
-**Still open from earlier steps**: water is in memory only and Custom drink is a placeholder (Step 5); "Clear local data" is disabled (Step 7); there are no UI tests or screenshots yet.
+## For the reviewer to inspect
+
+1. **Recognizer choice**: deliberately left open until after Steps 5 and 6 and a real-iPhone test (see Reviewer decisions).
+2. **Take photo in production** explains that analysis isn't available and offers manual entry, without asking for the camera. The alternative is to let people take a photo, then fail at Analyze. Is that the behaviour you want?
+3. **Choose a photo** from the library appears only when there's no camera, such as on the simulator. Should it also be offered on real iPhones?
+4. **An unanswered question counts as "Not sure"**: nothing is added, and the assumption is listed.
+5. **"Add amount" for oil** adds 1 tbsp of olive oil, which can be edited on the breakdown screen.
+6. **Assumptions aren't saved with the meal.** They're shown during review only, and saved meals keep the estimate flag on each food. Should saved meals keep the assumption notes too?
+7. **Timeout** is 30 seconds. It returns promptly only if a future recognizer honours task cancellation; the protocol's doc comment requires that.
+8. ~~Release-build check~~: added (see Reviewer decisions).
 
 ## Open issues
 
-- The Step 3 screens have only been compiled, not used. Try them on a simulator or device before release.
-- The food list needs checking against its source before release.
-- There is no real app icon yet, only the empty placeholder set.
+- The Step 4 code has never been compiled, so expect a round of fixes on the first CI run.
+- There's no real recognizer, so the photo flow is honest but not useful in production yet.
+- Still open from earlier steps: water is in memory only and Custom drink is a placeholder (Step 5); "Clear local data" is disabled (Step 7); the food values need checking before release; there are no UI tests or screenshots; there's no real app icon.
 
 ## Next step
 
-The reviewer runs the iOS check on the commit "Step 3: food log and nutrition calculations". If it's green with 26 tests, Step 3 is done. Start Step 4 (AI photo analysis) only after the reviewer approves.
+The reviewer runs the iOS check on "Step 4: AI photo analysis flow and tests". If it fails, I read the errors from the annotations and fix them. Once it's green with 52 tests and the Release check passes, Step 5 (hydration and reminders) can start when the reviewer asks.
 
 ## History
 
 - **Step 1** (approved): Today, week strip, month calendar, meal detail, drink history, Settings and sample data. Light accent `#116E67`, dark `#3FB5AA`. The week starts on the locale's first day. `Meal.title` is optional.
 - **Step 2** (approved): skippable first-launch setup (what to track, targets, drinks, reminders); preferences saved in UserDefaults; every choice editable in Settings. Skip keeps the previous choice. Reminder choices are saved but nothing is scheduled (Step 5).
 - **CI** (verified): a manual `ios-check.yml` on `macos-latest` runs XcodeGen, then builds and tests on the newest iOS 17+ iPhone simulator and uploads results. Errors appear in the run summary and as annotations. The repository is `halofactory549-png/nutrition-app` (public).
+- **Step 3** (approved and verified): Log meal offers Take photo or Enter manually, and both lead to one review screen. There's a bundled 26-food list with values per 100 g and documented servings, and a separate `NutritionCalculator`: unrounded sums, and missing data never counts as zero. Meals are saved with SwiftData, keeping the values they were saved with, and can be edited and deleted. There's a warning when storage fails. Run `50444941398` on `71b8954` executed 26 tests with 0 failures. Decisions: check food values before release; manual foods need all four values; reopened manual foods scale with their amount; listed foods are marked as estimates.
