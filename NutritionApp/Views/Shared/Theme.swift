@@ -63,28 +63,25 @@ struct Card<Content: View>: View {
 
 /// Screens the Today screen navigates to.
 enum Route: Hashable {
-    case meal(Meal)
+    case meal(UUID)
     case drinkHistory
     case settings
 }
 
 /// Actions whose real flow belongs to a later build step.
 enum PendingFeature: String, Identifiable {
-    case logMeal
     case customDrink
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .logMeal: "Log meal"
         case .customDrink: "Custom amount"
         }
     }
 
     var message: String {
         switch self {
-        case .logMeal: "Meal logging isn't built yet. This build only shows the layout."
         case .customDrink: "Custom drink amounts aren't built yet. This build only shows the layout."
         }
     }

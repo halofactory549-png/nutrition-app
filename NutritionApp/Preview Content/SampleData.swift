@@ -49,7 +49,10 @@ enum SampleData {
 
     static var logs: [DayLog] { [partialDay, busyDay, lightDay, waterOnlyDay, lastMonthDay] }
 
-    static var partialDay: DayLog {
+    /// Built once, so meal IDs stay stable for previews that look meals up by ID.
+    static let partialDay: DayLog = makePartialDay()
+
+    private static func makePartialDay() -> DayLog {
         DayLog(
             date: day(0),
             meals: [
@@ -83,7 +86,10 @@ enum SampleData {
         )
     }
 
-    static var busyDay: DayLog {
+    /// Built once, so meal IDs stay stable for previews that look meals up by ID.
+    static let busyDay: DayLog = makeBusyDay()
+
+    private static func makeBusyDay() -> DayLog {
         DayLog(
             date: day(-1),
             meals: [
@@ -130,7 +136,10 @@ enum SampleData {
         )
     }
 
-    static var lightDay: DayLog {
+    /// Built once, so meal IDs stay stable for previews that look meals up by ID.
+    static let lightDay: DayLog = makeLightDay()
+
+    private static func makeLightDay() -> DayLog {
         DayLog(
             date: day(-3),
             meals: [
@@ -143,11 +152,17 @@ enum SampleData {
         )
     }
 
-    static var waterOnlyDay: DayLog {
+    /// Built once, so meal IDs stay stable for previews that look meals up by ID.
+    static let waterOnlyDay: DayLog = makeWaterOnlyDay()
+
+    private static func makeWaterOnlyDay() -> DayLog {
         DayLog(date: day(-5), water: [WaterEntry(time: at(-5, 11, 0), volume: 24, name: "Bottle")])
     }
 
-    static var lastMonthDay: DayLog {
+    /// Built once, so meal IDs stay stable for previews that look meals up by ID.
+    static let lastMonthDay: DayLog = makeLastMonthDay()
+
+    private static func makeLastMonthDay() -> DayLog {
         DayLog(
             date: day(-20),
             meals: [

@@ -4,6 +4,7 @@ struct TodayView: View {
     @Environment(AppState.self) private var state
     @State private var showingCalendar = false
     @State private var pendingFeature: PendingFeature?
+    @State private var showingLogMeal = false
 
     var body: some View {
         let log = state.selectedLog
@@ -33,7 +34,7 @@ struct TodayView: View {
                         )
                     }
 
-                    MealsSectionView(meals: log.meals, onLogMeal: { pendingFeature = .logMeal })
+                    MealsSectionView(meals: log.meals, onLogMeal: { showingLogMeal = true })
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 32)
@@ -61,7 +62,7 @@ struct TodayView: View {
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .meal(let meal): MealDetailView(meal: meal)
+                case .meal(let id): MealDetailView(mealID: id)
                 case .drinkHistory: DrinkHistoryView()
                 case .settings: SettingsView()
                 }
@@ -72,6 +73,10 @@ struct TodayView: View {
             }
             .sheet(item: $pendingFeature) { feature in
                 PendingFeatureView(feature: feature)
+            }
+            .sheet(isPresented: $showingLogMeal) {
+                LogMealView()
+                    .environment(state)
             }
         }
     }

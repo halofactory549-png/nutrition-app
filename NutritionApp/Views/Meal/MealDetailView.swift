@@ -1,13 +1,79 @@
 import SwiftUI
 
-/// A meal's foods, portions, and nutrition breakdown.
+/// A meal's foods, portions, and nutrition breakdown, with Edit and Delete.
 struct MealDetailView: View {
-    let meal: Meal
+    let mealID: UUID
+
+    @Environment(AppState.self) private var state
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
+    @State private var confirmingDelete = false
+    @State private var deleteError: String?
 
     var body: some View {
+        if let found = state.meal(id: mealID) {
+            content(meal: found.meal)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button {
+                                editing = true
+                            } label: {
+                                Label("Edit meal", systemImage: "pencil")
+                            }
+                            Button(role: .destructive) {
+                                confirmingDelete = true
+                            } label: {
+                                Label("Delete meal", systemImage: "trash")
+                            }
+                        } label: {
+                            Label("Meal actions", systemImage: "ellipsis.circle")
+                        }
+                    }
+                }
+                .sheet(isPresented: $editing) {
+                    NavigationStack {
+                        MealReviewView(
+                            draft: MealDraft(editing: found.meal, day: found.day, calendar: state.calendar),
+                            onCancel: { editing = false },
+                            onSaved: { editing = false }
+                        )
+                    }
+                    .environment(state)
+                }
+                .confirmationDialog("Delete this meal?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                    Button("Delete meal", role: .destructive) { delete() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("It will be removed from \(found.day.formatted(.dateTime.weekday(.wide).month(.wide).day())). This can't be undone.")
+                }
+                .alert("Couldn't delete the meal", isPresented: deleteErrorShown) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(deleteError ?? "")
+                }
+        } else {
+            ContentUnavailableView("Meal not found", systemImage: "fork.knife", description: Text("It may have been deleted."))
+        }
+    }
+
+    private var deleteErrorShown: Binding<Bool> {
+        Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })
+    }
+
+    private func delete() {
+        do {
+            try state.deleteMeal(id: mealID)
+            dismiss()
+        } catch {
+            deleteError = "Please try again."
+        }
+    }
+
+    private func content(meal: Meal) -> some View {
         let totals = meal.nutrients
 
-        List {
+        return List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(meal.displayTitle)
@@ -47,7 +113,7 @@ struct MealDetailView: View {
             if meal.hasEstimates {
                 Section {
                     Label {
-                        Text("These values are estimates. A photo can't show exact weights, hidden ingredients, or how much oil was used.")
+                        Text("Some portions are estimates, so these values may be off. Exact weights, hidden ingredients and cooking oil can't be confirmed without measuring.")
                             .font(.footnote)
                     } icon: {
                         Image(systemName: "info.circle")
@@ -115,14 +181,16 @@ private struct FoodItemRow: View {
 #if DEBUG
 #Preview("Lunch") {
     NavigationStack {
-        MealDetailView(meal: SampleData.sampleMeal)
+        MealDetailView(mealID: SampleData.sampleMeal.id)
     }
+    .environment(SampleData.state())
 }
 
 #Preview("Dark, larger text") {
     NavigationStack {
-        MealDetailView(meal: SampleData.busyDay.meals[4])
+        MealDetailView(mealID: SampleData.busyDay.meals[4].id)
     }
+    .environment(SampleData.state(.busy))
     .environment(\.dynamicTypeSize, .accessibility3)
     .preferredColorScheme(.dark)
 }

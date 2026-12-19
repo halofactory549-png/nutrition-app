@@ -1,15 +1,20 @@
 import Foundation
 import Observation
 
-/// App state. Preferences and setup completion are saved through `store` when one is given;
-/// day logs are still in memory only until food and water logging are built.
+/// App state. Preferences and setup completion are saved through `store`, and meals through
+/// `mealStore`, when they are given. Water is still in memory only (hydration logging is Step 5).
+/// Previews pass neither, and keep sample meals in `logs` instead.
 @Observable
 final class AppState {
     let calendar: Calendar
     /// The day treated as "today". Injected so previews are deterministic.
     let today: Date
     var selectedDate: Date
+    /// In-memory day logs: water always, and meals only when there is no `mealStore`.
     var logs: [Date: DayLog]
+
+    let mealStore: MealStore?
+    let foodDatabase: FoodDatabase
 
     var preferences: UserPreferences {
         didSet { store?.save(preferences) }
@@ -27,11 +32,15 @@ final class AppState {
         preferences: UserPreferences = UserPreferences(),
         hasCompletedSetup: Bool = true,
         store: PreferencesStore? = nil,
+        mealStore: MealStore? = nil,
+        foodDatabase: FoodDatabase = .bundled,
         today: Date = .now,
         selectedDate: Date? = nil,
         calendar: Calendar = .current
     ) {
         self.store = store
+        self.mealStore = mealStore
+        self.foodDatabase = foodDatabase
         self.hasCompletedSetup = hasCompletedSetup
         self.calendar = calendar
         self.today = calendar.startOfDay(for: today)
@@ -46,11 +55,18 @@ final class AppState {
     }
 
     /// Loads saved preferences, or defaults on first launch.
-    static func persistent(store: PreferencesStore, today: Date = .now) -> AppState {
+    static func persistent(
+        store: PreferencesStore,
+        mealStore: MealStore? = nil,
+        foodDatabase: FoodDatabase = .bundled,
+        today: Date = .now
+    ) -> AppState {
         AppState(
             preferences: store.loadPreferences() ?? UserPreferences(),
             hasCompletedSetup: store.setupCompleted,
             store: store,
+            mealStore: mealStore,
+            foodDatabase: foodDatabase,
             today: today
         )
     }
@@ -71,7 +87,11 @@ final class AppState {
 
     func log(for date: Date) -> DayLog {
         let day = calendar.startOfDay(for: date)
-        return logs[day] ?? DayLog(date: day)
+        var log = logs[day] ?? DayLog(date: day)
+        if let mealStore {
+            log.meals = mealStore.meals(on: day)
+        }
+        return log
     }
 
     var selectedLog: DayLog { log(for: selectedDate) }
@@ -88,11 +108,58 @@ final class AppState {
 
     func selectToday() { selectedDate = today }
 
+    // MARK: Meals
+
+    /// A blank draft for the selected day. Nothing is saved until `saveMeal` is called.
+    func newMealDraft(now: Date = .now) -> MealDraft {
+        MealDraft(newOn: selectedDate, now: now, calendar: calendar)
+    }
+
+    func meal(id: UUID) -> (meal: Meal, day: Date)? {
+        if let mealStore { return mealStore.meal(id: id) }
+        for (day, log) in logs {
+            if let meal = log.meals.first(where: { $0.id == id }) {
+                return (meal, day)
+            }
+        }
+        return nil
+    }
+
+    /// Saves a new meal or replaces the meal with the same ID, on the given day.
+    func saveMeal(_ meal: Meal, on day: Date) throws {
+        let day = calendar.startOfDay(for: day)
+        if let mealStore {
+            try mealStore.save(meal, on: day)
+            return
+        }
+        removeInMemoryMeal(id: meal.id)
+        var dayLog = logs[day] ?? DayLog(date: day)
+        dayLog.meals.append(meal)
+        dayLog.meals.sort { $0.time < $1.time }
+        logs[day] = dayLog
+    }
+
+    func deleteMeal(id: UUID) throws {
+        if let mealStore {
+            try mealStore.delete(id: id)
+            return
+        }
+        removeInMemoryMeal(id: id)
+    }
+
+    private func removeInMemoryMeal(id: UUID) {
+        for (day, log) in logs where log.meals.contains(where: { $0.id == id }) {
+            var updated = log
+            updated.meals.removeAll { $0.id == id }
+            logs[day] = updated
+        }
+    }
+
     // MARK: Water (in memory only until hydration logging is built)
 
     func addWater(_ preset: DrinkPreset) {
         let day = selectedDate
-        var dayLog = self.log(for: day)
+        var dayLog = logs[day] ?? DayLog(date: day)
         let time = isToday(day) ? Date.now : (calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day)
         dayLog.water.append(WaterEntry(time: time, volume: preset.volume, name: preset.displayName))
         logs[day] = dayLog

@@ -1,8 +1,9 @@
 import Foundation
 
-// Plain value types for the Step 1 interface. Persistence (SwiftData) arrives in a later step.
+// Value types the views use. Saved meals are stored with SwiftData (see SavedMeal.swift)
+// and converted to these types; water is still in memory only.
 
-struct Nutrients: Hashable {
+struct Nutrients: Hashable, Codable {
     var calories: Double
     var protein: Double
     var carbs: Double
@@ -18,6 +19,15 @@ struct Nutrients: Hashable {
             fat: lhs.fat + rhs.fat
         )
     }
+
+    static func * (lhs: Nutrients, factor: Double) -> Nutrients {
+        Nutrients(
+            calories: lhs.calories * factor,
+            protein: lhs.protein * factor,
+            carbs: lhs.carbs * factor,
+            fat: lhs.fat * factor
+        )
+    }
 }
 
 enum MealLabel: String, CaseIterable, Hashable {
@@ -31,22 +41,37 @@ enum MealLabel: String, CaseIterable, Hashable {
         case .snack: "Snack"
         }
     }
+
+    /// A sensible default for a new meal logged at this time of day.
+    static func suggested(forHour hour: Int) -> MealLabel {
+        switch hour {
+        case 4..<11: .breakfast
+        case 11..<15: .lunch
+        case 17..<22: .dinner
+        default: .snack
+        }
+    }
 }
 
+/// A confirmed food in a saved meal. Nutrient values are the ones calculated at save time
+/// and are never recalculated from the food database afterwards.
 struct FoodItem: Identifiable, Hashable {
-    let id = UUID()
+    var id = UUID()
     var name: String
     var preparation: String?
     var quantity: Double
     var unit: String
     var weightGrams: Double?
+    /// Human-readable source, such as the dataset name or "Entered manually".
     var source: String
+    /// The food database record used, or nil for manual entries.
+    var sourceID: String? = nil
     var nutrients: Nutrients
     var isEstimate: Bool
 }
 
 struct Meal: Identifiable, Hashable {
-    let id = UUID()
+    var id = UUID()
     var time: Date
     var label: MealLabel?
     /// Optional name such as "Chicken rice bowl". When empty, the main food items are shown instead.

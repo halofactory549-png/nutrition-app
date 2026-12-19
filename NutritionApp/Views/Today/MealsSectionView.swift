@@ -28,7 +28,7 @@ struct MealsSectionView: View {
                 VStack(spacing: 0) {
                     let sorted = meals.sorted { $0.time < $1.time }
                     ForEach(Array(sorted.enumerated()), id: \.element.id) { index, meal in
-                        NavigationLink(value: Route.meal(meal)) {
+                        NavigationLink(value: Route.meal(meal.id)) {
                             MealRow(meal: meal)
                         }
                         .buttonStyle(.plain)

@@ -54,7 +54,7 @@ struct SettingsView: View {
             } header: {
                 Text("Data")
             } footer: {
-                Text("There's no logged data to clear in this build yet.")
+                Text("Clearing all saved data arrives in a later build. You can delete single meals from their detail screen.")
             }
         }
         .keyboardDoneButton()

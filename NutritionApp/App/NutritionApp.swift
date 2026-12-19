@@ -28,12 +28,14 @@ struct RootView: View {
 }
 
 extension AppState {
-    /// A real launch loads saved preferences and starts with an empty day log.
+    /// A real launch loads saved preferences and saved meals. Water starts empty (Step 5).
     /// Debug-only launch arguments:
     /// - `-ResetPreferences` clears saved preferences, so setup appears again.
+    /// - `-InMemoryMeals` uses a throwaway meal store, so test runs leave no saved meals.
     /// - `-UseSampleData` shows sample days instead (nothing is saved). Release builds contain no sample data.
     static func makeForLaunch() -> AppState {
         let store = PreferencesStore(defaults: .standard)
+        var useInMemoryMeals = false
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-ResetPreferences") {
@@ -42,7 +44,11 @@ extension AppState {
         if arguments.contains("-UseSampleData") {
             return SampleData.state()
         }
+        useInMemoryMeals = arguments.contains("-InMemoryMeals")
         #endif
-        return AppState.persistent(store: store)
+        // If the on-device store can't open, meals are kept in memory for this launch rather
+        // than blocking the app; STATUS.md tracks this as an open question.
+        let mealStore = try? (useInMemoryMeals ? MealStore.inMemory() : MealStore.onDevice())
+        return AppState.persistent(store: store, mealStore: mealStore)
     }
 }

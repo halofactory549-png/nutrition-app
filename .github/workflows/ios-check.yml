@@ -70,6 +70,15 @@ jobs:
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee xcodebuild.log
 
+      - name: Report test count
+        if: always()
+        run: |
+          [ -f xcodebuild.log ] || exit 0
+          count=$(grep -E "Executed [0-9]+ tests?" xcodebuild.log | tail -n 1 | sed -E 's/^[[:space:]]+//')
+          [ -n "$count" ] && echo "::notice::$count"
+          [ -n "$count" ] && echo "### $count" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
       - name: Report compiler and test errors
         if: failure()
         run: |
