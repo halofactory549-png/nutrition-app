@@ -1,19 +1,20 @@
 import Foundation
 import Observation
 
-/// App state. Preferences and setup completion are saved through `store`, and meals through
-/// `mealStore`, when they are given. Water is still in memory only (hydration logging is Step 5).
-/// Previews pass neither, and keep sample meals in `logs` instead.
+/// App state. Preferences and setup completion are saved through `store`, meals through
+/// `mealStore` and drinks through `waterStore`, when they are given. Previews pass none of them
+/// and keep sample days in `logs` instead.
 @Observable
 final class AppState {
     let calendar: Calendar
     /// The day treated as "today". Injected so previews are deterministic.
     let today: Date
     var selectedDate: Date
-    /// In-memory day logs: water always, and meals only when there is no `mealStore`.
+    /// In-memory day logs, used for meals without a `mealStore` and drinks without a `waterStore`.
     var logs: [Date: DayLog]
 
     let mealStore: MealStore?
+    let waterStore: WaterStore?
     let foodDatabase: FoodDatabase
     /// True when the on-device meal store couldn't be opened, so meals are kept in memory and
     /// will be lost when the app closes. The UI warns about this.
@@ -21,9 +22,14 @@ final class AppState {
     /// Photo recognition. Production uses `UnavailableRecognitionService`, which never invents results.
     let recognizer: any FoodRecognitionService
     let photoStore: DraftPhotoStore
+    /// Water reminders. `nil` in previews and in tests that don't check reminders.
+    let reminders: ReminderCoordinator?
 
     var preferences: UserPreferences {
-        didSet { store?.save(preferences) }
+        didSet {
+            store?.save(preferences)
+            refreshReminders()
+        }
     }
 
     var hasCompletedSetup: Bool {
@@ -39,16 +45,20 @@ final class AppState {
         hasCompletedSetup: Bool = true,
         store: PreferencesStore? = nil,
         mealStore: MealStore? = nil,
+        waterStore: WaterStore? = nil,
         mealStorageFailed: Bool = false,
         foodDatabase: FoodDatabase = .bundled,
         recognizer: any FoodRecognitionService = UnavailableRecognitionService(),
         photoStore: DraftPhotoStore = .standard,
+        reminders: ReminderCoordinator? = nil,
         today: Date = .now,
         selectedDate: Date? = nil,
         calendar: Calendar = .current
     ) {
         self.store = store
         self.mealStore = mealStore
+        self.waterStore = waterStore
+        self.reminders = reminders
         self.mealStorageFailed = mealStorageFailed
         self.recognizer = recognizer
         self.photoStore = photoStore
@@ -70,10 +80,12 @@ final class AppState {
     static func persistent(
         store: PreferencesStore,
         mealStore: MealStore? = nil,
+        waterStore: WaterStore? = nil,
         mealStorageFailed: Bool = false,
         foodDatabase: FoodDatabase = .bundled,
         recognizer: any FoodRecognitionService = UnavailableRecognitionService(),
         photoStore: DraftPhotoStore = .standard,
+        reminders: ReminderCoordinator? = nil,
         today: Date = .now
     ) -> AppState {
         AppState(
@@ -81,10 +93,12 @@ final class AppState {
             hasCompletedSetup: store.setupCompleted,
             store: store,
             mealStore: mealStore,
+            waterStore: waterStore,
             mealStorageFailed: mealStorageFailed,
             foodDatabase: foodDatabase,
             recognizer: recognizer,
             photoStore: photoStore,
+            reminders: reminders,
             today: today
         )
     }
@@ -108,6 +122,9 @@ final class AppState {
         var log = logs[day] ?? DayLog(date: day)
         if let mealStore {
             log.meals = mealStore.meals(on: day)
+        }
+        if let waterStore {
+            log.water = waterStore.entries(on: day)
         }
         return log
     }
@@ -186,14 +203,102 @@ final class AppState {
         }
     }
 
-    // MARK: Water (in memory only until hydration logging is built)
+    // MARK: Water
 
-    func addWater(_ preset: DrinkPreset) {
+    enum WaterError: Error {
+        case invalidAmount
+    }
+
+    /// Logs one tap of a drink shortcut on the selected day. The entry copies the shortcut's
+    /// size and name, so changing the shortcut later leaves it unchanged.
+    @discardableResult
+    func addWater(_ preset: DrinkPreset, now: Date = .now) throws -> WaterEntry {
+        try logDrink(volume: preset.volume, name: preset.displayName, now: now)
+    }
+
+    /// Logs any positive amount, such as part of a bottle, on the selected day.
+    @discardableResult
+    func addCustomWater(volume: Double, name: String = "Custom", now: Date = .now) throws -> WaterEntry {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try logDrink(volume: volume, name: trimmed.isEmpty ? "Custom" : trimmed, now: now)
+    }
+
+    private func logDrink(volume: Double, name: String, now: Date) throws -> WaterEntry {
+        guard volume > 0, volume.isFinite else { throw WaterError.invalidAmount }
         let day = selectedDate
-        var dayLog = logs[day] ?? DayLog(date: day)
-        let time = isToday(day) ? Date.now : (calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day)
-        dayLog.water.append(WaterEntry(time: time, volume: preset.volume, name: preset.displayName))
-        logs[day] = dayLog
+        let time = calendar.isDate(day, inSameDayAs: now)
+            ? now
+            : (calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day)
+        let entry = WaterEntry(time: time, volume: volume, name: name)
+        try storeWater(entry, on: day)
+        return entry
+    }
+
+    func water(id: UUID) -> (entry: WaterEntry, day: Date)? {
+        if let waterStore { return waterStore.entry(id: id) }
+        for (day, log) in logs {
+            if let entry = log.water.first(where: { $0.id == id }) {
+                return (entry, day)
+            }
+        }
+        return nil
+    }
+
+    /// Saves an edited drink on the day it already belongs to. The time keeps that day.
+    func updateWater(_ entry: WaterEntry) throws {
+        guard entry.volume > 0, entry.volume.isFinite else { throw WaterError.invalidAmount }
+        guard let existing = water(id: entry.id) else { return }
+        let parts = calendar.dateComponents([.hour, .minute], from: entry.time)
+        var updated = entry
+        updated.time = calendar.date(
+            bySettingHour: parts.hour ?? 12, minute: parts.minute ?? 0, second: 0, of: existing.day
+        ) ?? existing.day
+        try storeWater(updated, on: existing.day)
+    }
+
+    /// Deletes a drink. Also used for Undo straight after logging one.
+    func deleteWater(id: UUID) throws {
+        if let waterStore {
+            try waterStore.delete(id: id)
+        } else {
+            for (day, log) in logs where log.water.contains(where: { $0.id == id }) {
+                var updated = log
+                updated.water.removeAll { $0.id == id }
+                logs[day] = updated
+            }
+        }
+        refreshReminders()
+    }
+
+    private func storeWater(_ entry: WaterEntry, on day: Date) throws {
+        let day = calendar.startOfDay(for: day)
+        if let waterStore {
+            try waterStore.save(entry, on: day)
+        } else {
+            var dayLog = logs[day] ?? DayLog(date: day)
+            dayLog.water.removeAll { $0.id == entry.id }
+            dayLog.water.append(entry)
+            dayLog.water.sort { $0.time < $1.time }
+            logs[day] = dayLog
+        }
+        refreshReminders()
+    }
+
+    // MARK: Reminders
+
+    /// Brings scheduled reminders in line with the current settings and today's water total,
+    /// so they stop for the rest of the day once the goal is met. Requests notification
+    /// permission only when reminders are turned on.
+    func refreshReminders(now: Date = .now) {
+        guard let reminders else { return }
+        reminders.sync(ReminderInput(
+            settings: preferences.reminders,
+            tracksWater: preferences.tracked.water,
+            waterGoal: preferences.goals.water,
+            todayTotal: log(for: now).waterTotal,
+            now: now,
+            calendar: calendar
+        ))
     }
 
     // MARK: Calendar helpers

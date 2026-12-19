@@ -21,17 +21,12 @@ final class MealStore {
 
     /// The on-device store used by the app.
     static func onDevice() throws -> MealStore {
-        MealStore(container: try ModelContainer(for: SavedMeal.self, SavedFoodItem.self))
+        MealStore(container: try LogStorage.container(inMemory: false))
     }
 
     /// A store that disappears when released, for tests.
     static func inMemory(calendar: Calendar = .current) throws -> MealStore {
-        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try ModelContainer(
-            for: SavedMeal.self, SavedFoodItem.self,
-            configurations: configuration
-        )
-        return MealStore(container: container, calendar: calendar)
+        MealStore(container: try LogStorage.container(inMemory: true), calendar: calendar)
     }
 
     /// A second store on the same container, as after relaunching the app.

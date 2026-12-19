@@ -1,7 +1,7 @@
 import Foundation
 
-// Value types the views use. Saved meals are stored with SwiftData (see SavedMeal.swift)
-// and converted to these types; water is still in memory only.
+// Value types the views use. Saved meals and drinks are stored with SwiftData
+// (see Storage/) and converted to these types.
 
 struct Nutrients: Hashable, Codable {
     var calories: Double
@@ -103,7 +103,7 @@ struct Meal: Identifiable, Hashable {
 /// A logged drink. Volume and name are copied from the shortcut when logged,
 /// so editing or deleting a shortcut later never changes past entries.
 struct WaterEntry: Identifiable, Hashable {
-    let id = UUID()
+    var id = UUID()
     var time: Date
     /// Volume in US fluid ounces.
     var volume: Double

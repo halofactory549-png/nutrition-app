@@ -34,11 +34,11 @@ final class PreferencesTests: XCTestCase {
     }
 
     // Acceptance: A user can track water without a calorie goal.
-    func testWaterGoalWithoutCalorieGoal() {
+    func testWaterGoalWithoutCalorieGoal() throws {
         let state = AppState(store: store)
         state.preferences.goals.water = 64
 
-        state.addWater(state.preferences.drinkPresets[0])
+        try state.addWater(state.preferences.drinkPresets[0])
 
         XCTAssertNil(state.preferences.goals.calories)
         XCTAssertEqual(state.preferences.goals.water, 64)
@@ -75,9 +75,9 @@ final class PreferencesTests: XCTestCase {
     }
 
     // Acceptance: Changing a bottle size leaves previous entries unchanged.
-    func testChangingBottleSizeLeavesPreviousEntriesUnchanged() {
+    func testChangingBottleSizeLeavesPreviousEntriesUnchanged() throws {
         let state = AppState(store: store)
-        state.addWater(state.preferences.drinkPresets[1])
+        try state.addWater(state.preferences.drinkPresets[1])
 
         state.preferences.drinkPresets[1].volume = 32
         state.preferences.drinkPresets[1].name = "Big bottle"

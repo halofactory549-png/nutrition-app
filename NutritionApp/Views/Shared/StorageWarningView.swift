@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Shown when meals can't be saved on the device, so nothing is lost without warning.
+/// Shown when meals and drinks can't be saved on the device, so nothing is lost without warning.
 struct StorageWarningView: View {
-    static let title = "Meals can't be saved right now"
-    static let message = "The app couldn't open its storage. Meals you log will be lost when the app closes. Try closing and reopening the app."
+    static let title = "Meals and drinks can't be saved right now"
+    static let message = "The app couldn't open its storage. Anything you log will be lost when the app closes. Try closing and reopening the app."
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {

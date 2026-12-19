@@ -15,23 +15,32 @@ struct NutritionApp: App {
 /// Shows first-launch setup until it is finished or skipped, then Today.
 struct RootView: View {
     @Environment(AppState.self) private var state
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        if state.hasCompletedSetup {
-            TodayView()
-        } else {
-            SetupView(initial: state.preferences) { choices in
-                state.completeSetup(with: choices)
+        Group {
+            if state.hasCompletedSetup {
+                TodayView()
+            } else {
+                SetupView(initial: state.preferences) { choices in
+                    state.completeSetup(with: choices)
+                }
             }
+        }
+        // Reminders are planned a few days ahead, so top them up whenever the app comes back.
+        // This never asks for permission unless reminders are turned on.
+        .onAppear { state.refreshReminders() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { state.refreshReminders() }
         }
     }
 }
 
 extension AppState {
-    /// A real launch loads saved preferences and saved meals. Water starts empty (Step 5).
+    /// A real launch loads saved preferences, meals and drinks.
     /// Debug-only launch arguments:
     /// - `-ResetPreferences` clears saved preferences, so setup appears again.
-    /// - `-InMemoryMeals` uses a throwaway meal store, so test runs leave no saved meals.
+    /// - `-InMemoryMeals` uses a throwaway store, so test runs leave no saved meals or drinks.
     /// - `-UseSampleData` shows sample days instead (nothing is saved). Release builds contain no sample data.
     /// - `-DemoRecognition` uses the canned demo recognizer so the photo flow can be tried on a
     ///   simulator. Release builds contain no simulated results.
@@ -55,14 +64,16 @@ extension AppState {
             recognizer = DemoRecognitionService()
         }
         #endif
-        // If the on-device store can't open, meals are kept in memory for this launch rather
-        // than blocking the app, and Today and the review screen show a warning.
-        let mealStore = try? (useInMemoryMeals ? MealStore.inMemory() : MealStore.onDevice())
+        // If the on-device store can't open, meals and drinks are kept in memory for this launch
+        // rather than blocking the app, and Today and the review screen show a warning.
+        let container = try? LogStorage.container(inMemory: useInMemoryMeals)
         return AppState.persistent(
             store: store,
-            mealStore: mealStore,
-            mealStorageFailed: mealStore == nil,
-            recognizer: recognizer
+            mealStore: container.map { MealStore(container: $0) },
+            waterStore: container.map { WaterStore(container: $0) },
+            mealStorageFailed: container == nil,
+            recognizer: recognizer,
+            reminders: ReminderCoordinator(center: SystemNotificationCenter())
         )
     }
 }

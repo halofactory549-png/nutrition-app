@@ -118,7 +118,7 @@ struct SetupView: View {
                 Section {
                     ReminderRows(reminders: $draft.reminders)
                 } footer: {
-                    Text("Your choices are saved. Reminders aren't sent in this build yet.")
+                    Text("If you turn reminders on, you'll be asked to allow notifications when you finish setup. They stop for the day once you reach your water goal.")
                 }
             }
         }

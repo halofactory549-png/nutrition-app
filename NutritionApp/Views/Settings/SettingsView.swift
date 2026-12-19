@@ -3,6 +3,7 @@ import SwiftUI
 /// Every setup choice, editable at any time. Changes are saved as they're made.
 struct SettingsView: View {
     @Environment(AppState.self) private var state
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         @Bindable var state = state
@@ -35,10 +36,25 @@ struct SettingsView: View {
 
                 Section {
                     ReminderRows(reminders: $state.preferences.reminders)
+                    if state.preferences.reminders.isEnabled && state.reminders?.authorization == .denied {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label {
+                                Text("Notifications are turned off for this app, so no reminders will be sent. Water logging still works.")
+                                    .font(.subheadline)
+                            } icon: {
+                                Image(systemName: "bell.slash")
+                                    .foregroundStyle(.orange)
+                            }
+                            Button("Open Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
                 } header: {
                     Text("Reminders")
                 } footer: {
-                    Text("Your choices are saved. Reminders aren't sent in this build yet.")
+                    Text("Reminders come between your start and end times, and stop for the day once you reach your water goal. They're planned a few days ahead, so opening the app now and then keeps them coming.")
                 }
             }
 

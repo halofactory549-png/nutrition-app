@@ -3,8 +3,13 @@ import SwiftUI
 struct TodayView: View {
     @Environment(AppState.self) private var state
     @State private var showingCalendar = false
-    @State private var pendingFeature: PendingFeature?
     @State private var showingLogMeal = false
+    @State private var showingCustomDrink = false
+    /// The drink just logged, shown with Undo until it times out.
+    @State private var lastDrink: WaterEntry?
+    @State private var drinkFeedback = 0
+    @State private var waterError: String?
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     var body: some View {
         let log = state.selectedLog
@@ -33,8 +38,8 @@ struct TodayView: View {
                             total: log.waterTotal,
                             goal: goals.water,
                             presets: state.preferences.drinkPresets,
-                            onAdd: { state.addWater($0) },
-                            onCustom: { pendingFeature = .customDrink }
+                            onAdd: { preset in logDrink { try state.addWater(preset) } },
+                            onCustom: { showingCustomDrink = true }
                         )
                     }
 
@@ -44,6 +49,27 @@ struct TodayView: View {
                 .padding(.bottom, 32)
             }
             .background(Theme.screenBackground)
+            .safeAreaInset(edge: .bottom) {
+                if let lastDrink {
+                    DrinkToast(entry: lastDrink) { undo(lastDrink) }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: lastDrink)
+            // Hides the Undo bar after a while; longer with VoiceOver so it can be reached.
+            .task(id: lastDrink?.id) {
+                guard let shown = lastDrink?.id else { return }
+                try? await Task.sleep(nanoseconds: (voiceOverEnabled ? 12 : 5) * 1_000_000_000)
+                if lastDrink?.id == shown { lastDrink = nil }
+            }
+            .sensoryFeedback(.success, trigger: drinkFeedback)
+            .alert("Couldn't save the drink", isPresented: waterErrorShown) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(waterError ?? "")
+            }
             .navigationTitle(title)
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
@@ -75,13 +101,43 @@ struct TodayView: View {
                 MonthCalendarView(initialMonth: state.selectedDate)
                     .environment(state)
             }
-            .sheet(item: $pendingFeature) { feature in
-                PendingFeatureView(feature: feature)
+            .sheet(isPresented: $showingCustomDrink) {
+                CustomDrinkView { volume, name in
+                    logDrink { try state.addCustomWater(volume: volume, name: name) }
+                }
             }
             .sheet(isPresented: $showingLogMeal) {
                 LogMealView()
                     .environment(state)
             }
+        }
+    }
+
+    private var waterErrorShown: Binding<Bool> {
+        Binding(get: { waterError != nil }, set: { if !$0 { waterError = nil } })
+    }
+
+    /// Logs a drink and shows immediate feedback: a haptic, the Undo bar and a VoiceOver announcement.
+    private func logDrink(_ add: () throws -> WaterEntry) {
+        do {
+            let entry = try add()
+            lastDrink = entry
+            drinkFeedback += 1
+            let message: String = "Added \(Format.spokenVolume(entry.volume)). Total \(Format.spokenVolume(state.selectedLog.waterTotal))."
+            AccessibilityNotification.Announcement(message).post()
+        } catch {
+            waterError = "Please try again."
+        }
+    }
+
+    private func undo(_ entry: WaterEntry) {
+        do {
+            try state.deleteWater(id: entry.id)
+            lastDrink = nil
+            let message: String = "Removed \(Format.spokenVolume(entry.volume))."
+            AccessibilityNotification.Announcement(message).post()
+        } catch {
+            waterError = "The drink couldn't be removed. Please try again."
         }
     }
 
