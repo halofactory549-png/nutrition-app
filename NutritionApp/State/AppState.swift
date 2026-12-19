@@ -15,6 +15,9 @@ final class AppState {
 
     let mealStore: MealStore?
     let foodDatabase: FoodDatabase
+    /// True when the on-device meal store couldn't be opened, so meals are kept in memory and
+    /// will be lost when the app closes. The UI warns about this.
+    let mealStorageFailed: Bool
 
     var preferences: UserPreferences {
         didSet { store?.save(preferences) }
@@ -33,6 +36,7 @@ final class AppState {
         hasCompletedSetup: Bool = true,
         store: PreferencesStore? = nil,
         mealStore: MealStore? = nil,
+        mealStorageFailed: Bool = false,
         foodDatabase: FoodDatabase = .bundled,
         today: Date = .now,
         selectedDate: Date? = nil,
@@ -40,6 +44,7 @@ final class AppState {
     ) {
         self.store = store
         self.mealStore = mealStore
+        self.mealStorageFailed = mealStorageFailed
         self.foodDatabase = foodDatabase
         self.hasCompletedSetup = hasCompletedSetup
         self.calendar = calendar
@@ -58,6 +63,7 @@ final class AppState {
     static func persistent(
         store: PreferencesStore,
         mealStore: MealStore? = nil,
+        mealStorageFailed: Bool = false,
         foodDatabase: FoodDatabase = .bundled,
         today: Date = .now
     ) -> AppState {
@@ -66,6 +72,7 @@ final class AppState {
             hasCompletedSetup: store.setupCompleted,
             store: store,
             mealStore: mealStore,
+            mealStorageFailed: mealStorageFailed,
             foodDatabase: foodDatabase,
             today: today
         )

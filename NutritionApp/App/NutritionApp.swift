@@ -47,8 +47,8 @@ extension AppState {
         useInMemoryMeals = arguments.contains("-InMemoryMeals")
         #endif
         // If the on-device store can't open, meals are kept in memory for this launch rather
-        // than blocking the app; STATUS.md tracks this as an open question.
+        // than blocking the app, and Today and the review screen show a warning.
         let mealStore = try? (useInMemoryMeals ? MealStore.inMemory() : MealStore.onDevice())
-        return AppState.persistent(store: store, mealStore: mealStore)
+        return AppState.persistent(store: store, mealStore: mealStore, mealStorageFailed: mealStore == nil)
     }
 }

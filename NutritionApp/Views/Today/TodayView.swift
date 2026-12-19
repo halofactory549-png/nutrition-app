@@ -20,6 +20,10 @@ struct TodayView: View {
 
                     WeekStripView()
 
+                    if state.mealStorageFailed {
+                        StorageWarningView()
+                    }
+
                     if tracked.tracksAnyNutrition {
                         NutritionSummaryView(totals: log.nutrients, goals: goals, tracked: tracked)
                     }

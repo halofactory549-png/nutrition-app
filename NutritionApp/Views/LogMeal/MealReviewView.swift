@@ -30,6 +30,23 @@ struct MealReviewView: View {
         let totals = draft.totals(database: database)
 
         Form {
+            if state.mealStorageFailed {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(StorageWarningView.title)
+                                .font(.headline)
+                            Text("This meal will only be kept until the app closes.")
+                                .font(.subheadline)
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+
             Section {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(dayHeading)

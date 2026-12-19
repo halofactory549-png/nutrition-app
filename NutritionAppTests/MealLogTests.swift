@@ -250,6 +250,14 @@ final class MealStorageTests: XCTestCase {
         XCTAssertEqual(draft.totals(database: updated.foodDatabase)?.calories ?? 0, 200, accuracy: 0.0001)
     }
 
+    func testStorageFailureFlagIsCarriedToTheState() {
+        let defaults = UserDefaults(suiteName: "MealStorageTests.\(UUID().uuidString)")!
+        let failed = AppState.persistent(store: PreferencesStore(defaults: defaults), mealStore: nil, mealStorageFailed: true)
+        XCTAssertTrue(failed.mealStorageFailed)
+        XCTAssertNil(failed.mealStore)
+        XCTAssertFalse(AppState().mealStorageFailed, "Previews and tests don't warn by default")
+    }
+
     func testMealsWithoutAStoreStayInMemory() throws {
         let state = AppState(foodDatabase: database(), today: today, calendar: calendar)
         let meal = try XCTUnwrap(draftWithTestFood(state).makeMeal(database: state.foodDatabase, calendar: calendar))

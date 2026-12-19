@@ -1,12 +1,14 @@
 # Status
 
-## Current step: Step 3 (food log and nutrition calculations). Written, waiting for review
+## Current step: Step 3 (food log and nutrition calculations). Review decisions applied, waiting for a final green CI run
 
 Steps 1 and 2 are approved, and their build and unit tests passed on GitHub Actions (details below).
 
-The Step 3 code and tests are written but **not yet compiled or run**. They aren't committed or pushed either, so the iOS check hasn't seen them. The next CI run is the first real check.
+**Step 3 builds and passes its unit tests on GitHub Actions.** Run `50443851624` on commit `406d538` was a success: "Executed 25 tests, with 0 failures". That covers 8 preference tests, 4 meal-title tests, 8 calculator tests and 5 meal-storage tests. The screens themselves haven't been tried on a simulator or device.
 
-Do not start Step 4 until the reviewer approves Step 3.
+Since that run, the storage-failure warning and one test for it have been added. That brings the expected count to **26 tests**, but the new code hasn't been through CI yet. The reviewer runs the iOS check on the pushed commit before Step 4.
+
+Do not start Step 4 until the reviewer confirms that run is green.
 
 ## Verified on GitHub Actions (Steps 1 and 2)
 
@@ -96,49 +98,52 @@ Do not start Step 4 until the reviewer approves Step 3.
 
 ## Step 3 checks
 
-### Unit tests written (in `MealLogTests.swift`, not yet run)
+### Unit tests (in `MealLogTests.swift`, all passed in run 50443851624)
 
-- [ ] **Acceptance: a 150 g serving at 200 cal per 100 g contributes 300 cal**, both directly and through a food item. Also 1 cup (150 g) gives 300, "2 cups" gives 600, and oz converts correctly.
-- [ ] **Acceptance: editing a portion updates all four values**: 100 g gives 200/10/30/5, and 250 g gives 500/25/75/12.5.
-- [ ] **Acceptance: saving, editing and deleting a meal updates the correct day**:
+- [x] **Acceptance: a 150 g serving at 200 cal per 100 g contributes 300 cal**, both directly and through a food item. Also 1 cup (150 g) gives 300, "2 cups" gives 600, and oz converts correctly.
+- [x] **Acceptance: editing a portion updates all four values**: 100 g gives 200/10/30/5, and 250 g gives 500/25/75/12.5.
+- [x] **Acceptance: saving, editing and deleting a meal updates the correct day**:
   - saving to yesterday changes yesterday only;
   - editing to 50 g replaces the meal (still one meal, 100 cal);
   - a simulated relaunch keeps it;
   - deleting empties yesterday;
   - today stays at 0 throughout.
-- [ ] **Acceptance: cancelling a draft leaves daily totals unchanged**, for both an abandoned new meal and a cancelled edit, including after a simulated relaunch.
-- [ ] Missing data is never zero: a missing value, an unknown food or a missing amount leaves no total, the meal can't be saved, and the food is named.
-- [ ] A missing conversion asks for a weight instead of guessing; an explicit 0 counts as a value.
-- [ ] Unrounded sums: 100.4 + 100.4 shows as 201, where rounding each food first would give 200.
-- [ ] Saving the same meal twice keeps one meal.
-- [ ] Saved values stay the same with a newer food list, and only change when the amount is edited.
-- [ ] The bundled food list loads, IDs are unique, values aren't negative, and servings are positive.
-- [ ] Meals are kept in memory when no store is given (the preview path).
+- [x] **Acceptance: cancelling a draft leaves daily totals unchanged**, for both an abandoned new meal and a cancelled edit, including after a simulated relaunch.
+- [x] Missing data is never zero: a missing value, an unknown food or a missing amount leaves no total, the meal can't be saved, and the food is named.
+- [x] A missing conversion asks for a weight instead of guessing; an explicit 0 counts as a value.
+- [x] Unrounded sums: 100.4 + 100.4 shows as 201, where rounding each food first would give 200.
+- [x] Saving the same meal twice keeps one meal.
+- [x] Saved values stay the same with a newer food list, and only change when the amount is edited.
+- [x] The bundled food list loads, IDs are unique, values aren't negative, and servings are positive.
+- [x] Meals are kept in memory when no store is given (the preview path).
 
 ### Not run
 
-- [ ] Build and all tests on GitHub Actions: this needs a commit and push first.
 - [ ] By hand on a simulator or device: the Log meal flow, adding and editing foods, the unit picker, the manual fields, Save to an earlier day, Cancel and discard, Edit and Delete from detail, saved meals after a real relaunch, larger text, VoiceOver and dark mode on the new screens.
 
-## For the reviewer to inspect
+## Review decisions (Step 3, approved by the reviewer)
 
-1. **Food values** are approximate and unchecked; see `docs/NUTRITION_DATA.md`. Should I match them to FoodData Central (with FDC IDs) now, or before release?
-2. **Manual values are required.** Every manual food needs all four values, and 0 is allowed. Is that strict enough, or too strict for something like "coffee, black"?
-3. **Scaling manual values**: when you reopen a manual food that already has all four values, changing its amount scales them, for example from 1 bowl to 2 bowls. On a brand-new entry, values you type are never rescaled. Is that what you expect?
-4. **Estimate flag**: it defaults to on for listed foods and off for manual ones.
-5. **Take photo** opens a placeholder with a way to enter the meal manually instead. Step 4 replaces it.
-6. **If the on-device store fails to open**, meals are kept in memory for that launch without warning the user. Should the app show a message instead?
-7. **Still open from earlier steps**: water is in memory only and Custom drink is a placeholder (Step 5); "Clear local data" is disabled (Step 7); there are no UI tests or screenshots yet.
+1. **Food values**: keep the approximate list for now, and check every record against FoodData Central, with FDC IDs, **before release**.
+2. **Manual foods** keep requiring all four values; 0 is allowed.
+3. **Scaling**: reopening a complete manual food and changing its amount scales its values. New entries are never rescaled.
+4. **Estimate flag**: on by default for listed foods, off for manual ones.
+5. **Take photo** stays a placeholder until Step 4.
+6. **Storage failure now shows a warning.** If the on-device meal store can't open, Today shows a warning card: "Meals can't be saved right now… Meals you log will be lost when the app closes." The review screen also says the meal will only be kept until the app closes.
+   - Files: `NutritionApp/Views/Shared/StorageWarningView.swift` (new), plus `AppState.mealStorageFailed`, `NutritionApp.swift`, `TodayView.swift` and `MealReviewView.swift`.
+   - Test: `testStorageFailureFlagIsCarriedToTheState`.
+   - Not verified: how the warning looks on a device. A real storage failure can't easily be forced, so check it in the "Today with warning" preview.
+
+**Still open from earlier steps**: water is in memory only and Custom drink is a placeholder (Step 5); "Clear local data" is disabled (Step 7); there are no UI tests or screenshots yet.
 
 ## Open issues
 
-- The Step 3 Swift code has never been compiled, so expect a round of fixes on its first CI run.
+- The Step 3 screens have only been compiled, not used. Try them on a simulator or device before release.
 - The food list needs checking against its source before release.
 - There is no real app icon yet, only the empty placeholder set.
 
 ## Next step
 
-Commit and push Step 3, then run the iOS check and fix any build or test failures. Start Step 4 (AI photo analysis) only after the reviewer approves Step 3.
+The reviewer runs the iOS check on the commit "Step 3: food log and nutrition calculations". If it's green with 26 tests, Step 3 is done. Start Step 4 (AI photo analysis) only after the reviewer approves.
 
 ## History
 
